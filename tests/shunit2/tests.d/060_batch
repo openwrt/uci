@@ -41,3 +41,48 @@ EOF
 
 	assertSameFile "${REF_DIR}/batch_comments.result" "${CONFIG_DIR}/batch_comments"
 }
+
+test_batch_invalid_names()
+{
+	echo "config section 'SEC0'" > ${CONFIG_DIR}/batch_invalid
+
+	${UCI} batch 2>/dev/null <<EOF
+add_list batch_invalid.SEC0=value
+rename batch_invalid.SEC0=bad-name
+set batch_invalid.SEC0.option0=value0
+EOF
+	assertEquals "batch survives invalid names" 0 $?
+	assertEquals "value0" "$(${UCI} get batch_invalid.SEC0.option0)"
+}
+
+test_batch_add_path()
+{
+	mkdir -p ${TMP_DIR}/path
+	touch ${CONFIG_DIR}/batch_path ${TMP_DIR}/path/batch_path
+
+	${UCI} batch >/dev/null <<EOF
+set batch_path.SEC0=section
+add ${TMP_DIR}/path/batch_path section
+add ${TMP_DIR}/path/batch_path section
+set batch_path.SEC0.option0=value0
+commit batch_path
+EOF
+	assertEquals 2 "$(grep -c "^config section" ${TMP_DIR}/path/batch_path)"
+	assertEquals "value0" "$(${UCI} get batch_path.SEC0.option0)"
+}
+
+test_batch_external_change()
+{
+	echo "config section 'SEC0'" > ${CONFIG_DIR}/batch_ext
+	echo "	option option0 'value0'" >> ${CONFIG_DIR}/batch_ext
+
+	{
+		echo "get batch_ext.SEC0.option0"
+		sleep 1
+		${UCI} set batch_ext.SEC0.option0=other
+		${UCI} commit batch_ext
+		echo "set batch_ext.SEC0.option0=value0"
+		echo "commit batch_ext"
+	} | ${UCI} batch >/dev/null
+	assertEquals "value0" "$(${UCI} get batch_ext.SEC0.option0)"
+}
