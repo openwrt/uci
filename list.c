@@ -498,6 +498,7 @@ int uci_rename(struct uci_context *ctx, struct uci_ptr *ptr)
 
 	UCI_ASSERT(ctx, ptr->s);
 	UCI_ASSERT(ctx, ptr->value);
+	UCI_ASSERT(ctx, uci_validate_name(ptr->value));
 
 	if (!internal && p->has_delta)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_RENAME, ptr->section, ptr->option, ptr->value);
@@ -602,6 +603,7 @@ int uci_add_list(struct uci_context *ctx, struct uci_ptr *ptr)
 
 	uci_expand_ptr(ctx, ptr, false);
 	UCI_ASSERT(ctx, ptr->s);
+	UCI_ASSERT(ctx, ptr->option);
 	UCI_ASSERT(ctx, ptr->value);
 
 	if (ptr->o && ptr->o->type != UCI_TYPE_LIST && ptr->o->type != UCI_TYPE_STRING) {

@@ -16,7 +16,10 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <limits.h>
+#include <stdint.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "uci.h"
 
 #define MAX_ARGS	4 /* max command line arguments for batch mode */
@@ -313,6 +316,69 @@ static void uci_show_changes(struct uci_package *p)
 	}
 }
 
+/* drop every loaded package: the next command loads what it needs */
+static void unload_all(void)
+{
+	struct uci_element *e, *tmp;
+
+	uci_foreach_element_safe(&ctx->root, tmp, e)
+		uci_unload(ctx, uci_to_package(e));
+}
+
+static uint64_t hash_add(uint64_t hash, uint64_t val)
+{
+	return (hash ^ val) * 0x100000001b3ULL;
+}
+
+static uint64_t hash_file(uint64_t hash, const char *path)
+{
+	struct stat st;
+
+	if (stat(path, &st))
+		return hash_add(hash, 1);
+
+	hash = hash_add(hash, st.st_ino);
+	hash = hash_add(hash, st.st_size);
+	hash = hash_add(hash, st.st_mtim.tv_sec);
+	hash = hash_add(hash, st.st_mtim.tv_nsec);
+	hash = hash_add(hash, st.st_ctim.tv_sec);
+
+	return hash_add(hash, st.st_ctim.tv_nsec);
+}
+
+/*
+ * The state on disk of every loaded package: its config file and its delta
+ * files. It changes when another process writes one of them.
+ */
+static uint64_t loaded_state(void)
+{
+	uint64_t hash = 0xcbf29ce484222325ULL;
+	struct uci_element *e, *dir;
+	char path[PATH_MAX];
+
+	uci_foreach_element(&ctx->root, e) {
+		struct uci_package *p = uci_to_package(e);
+
+		if (p->path)
+			hash = hash_file(hash, p->path);
+
+		if (!p->uses_conf2) {
+			snprintf(path, sizeof(path), "%s/%s", ctx->conf2dir, e->name);
+			hash = hash_file(hash, path);
+		}
+
+		uci_foreach_element(&ctx->delta_path, dir) {
+			snprintf(path, sizeof(path), "%s/%s", dir->name, e->name);
+			hash = hash_file(hash, path);
+		}
+
+		snprintf(path, sizeof(path), "%s/%s", ctx->savedir, e->name);
+		hash = hash_file(hash, path);
+	}
+
+	return hash;
+}
+
 static int package_cmd(int cmd, char *tuple)
 {
 	struct uci_ptr ptr;
@@ -383,6 +449,9 @@ static int uci_do_import(int argc, char **argv)
 		/* need a package to merge */
 		return 255;
 
+	if (flags & CLI_FLAG_BATCH)
+		unload_all();
+
 	if (flags & CLI_FLAG_MERGE) {
 		if (uci_load(ctx, name, &package) != UCI_OK)
 			package = NULL;
@@ -420,6 +489,9 @@ static int uci_do_package_cmd(int cmd, int argc, char **argv)
 	if (argc > 2)
 		return 255;
 
+	if (flags & CLI_FLAG_BATCH)
+		unload_all();
+
 	if (argc == 2)
 		return package_cmd(cmd, argv[1]);
 
@@ -440,6 +512,7 @@ out:
 
 static int uci_do_add(int argc, char **argv)
 {
+	struct uci_element *e;
 	struct uci_package *p = NULL;
 	struct uci_section *s = NULL;
 	int ret;
@@ -447,7 +520,12 @@ static int uci_do_add(int argc, char **argv)
 	if (argc != 3)
 		return 255;
 
-	ret = uci_load(ctx, argv[1], &p);
+	uci_foreach_element(&ctx->root, e) {
+		if (!strcmp(e->name, argv[1]))
+			p = uci_to_package(e);
+	}
+
+	ret = p ? UCI_OK : uci_load(ctx, argv[1], &p);
 	if (ret != UCI_OK)
 		goto done;
 
@@ -551,6 +629,8 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 
 static int uci_batch_cmd(void)
 {
+	static uint64_t state;
+	bool path;
 	char *argv[MAX_ARGS + 2];
 	char *str = NULL;
 	int ret = 0;
@@ -580,7 +660,29 @@ static int uci_batch_cmd(void)
 	if (i > 0) {
 		if (!strcasecmp(argv[0], "exit"))
 			return 254;
+
+		/*
+		 * A package given by its path is loaded under the name of the
+		 * file, which can be that of a package in the config directory.
+		 * Keep neither for the other. And load a package again if
+		 * another process changed it since the last command.
+		 */
+		path = i > 1 && (argv[1][0] == '/' || argv[1][0] == '.');
+		if (path || loaded_state() != state)
+			unload_all();
+
 		ret = uci_cmd(i, argv);
+
+		/*
+		 * A command that succeeded has saved its changes and left its
+		 * package as saved, so keep it loaded: reloading it for every
+		 * command parses the config and replays its whole delta again,
+		 * which grows with each command. A failed command may leave a
+		 * package half changed: start again from the saved state.
+		 */
+		if (ret || path)
+			unload_all();
+		state = loaded_state();
 	} else
 		return 0;
 
@@ -597,18 +699,11 @@ static int uci_batch(void)
 
 	flags |= CLI_FLAG_BATCH;
 	while (!feof(input)) {
-		struct uci_element *e, *tmp;
-
 		ret = uci_batch_cmd();
 		if (ret == 254)
 			return 0;
 		else if (ret == 255)
 			cli_error("Unknown command\n");
-
-		/* clean up */
-		uci_foreach_element_safe(&ctx->root, tmp, e) {
-			uci_unload(ctx, uci_to_package(e));
-		}
 	}
 	flags &= ~CLI_FLAG_BATCH;
 
