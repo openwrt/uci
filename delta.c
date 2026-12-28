@@ -420,9 +420,13 @@ done:
 
 int uci_revert(struct uci_context *ctx, struct uci_ptr *ptr)
 {
+	char pkg_buf[64], sec_buf[64], opt_buf[64];
 	char *volatile package = NULL;
 	char *volatile section = NULL;
 	char *volatile option = NULL;
+	const char *pkg_name;
+	const char *volatile sec_name = NULL;
+	const char *volatile opt_name = NULL;
 
 	UCI_HANDLE_ERR(ctx);
 	uci_expand_ptr(ctx, ptr, false);
@@ -440,16 +444,36 @@ int uci_revert(struct uci_context *ctx, struct uci_ptr *ptr)
 
 	/* NB: need to clone package, section and option names,
 	 * as they may get freed on uci_free_package() */
-	package = uci_strdup(ctx, ptr->p->e.name);
-	if (ptr->section)
-		section = uci_strdup(ctx, ptr->section);
-	if (ptr->option)
-		option = uci_strdup(ctx, ptr->option);
+	if (strlen(ptr->p->e.name) < sizeof(pkg_buf)) {
+		strcpy(pkg_buf, ptr->p->e.name);
+		pkg_name = pkg_buf;
+	} else {
+		package = uci_strdup(ctx, ptr->p->e.name);
+		pkg_name = package;
+	}
+	if (ptr->section) {
+		if (strlen(ptr->section) < sizeof(sec_buf)) {
+			strcpy(sec_buf, ptr->section);
+			sec_name = sec_buf;
+		} else {
+			section = uci_strdup(ctx, ptr->section);
+			sec_name = section;
+		}
+	}
+	if (ptr->option) {
+		if (strlen(ptr->option) < sizeof(opt_buf)) {
+			strcpy(opt_buf, ptr->option);
+			opt_name = opt_buf;
+		} else {
+			option = uci_strdup(ctx, ptr->option);
+			opt_name = option;
+		}
+	}
 
 	uci_free_package(&ptr->p);
-	uci_filter_delta(ctx, package, section, option);
+	uci_filter_delta(ctx, pkg_name, sec_name, opt_name);
 
-	UCI_INTERNAL(uci_load, ctx, package, &ptr->p);
+	UCI_INTERNAL(uci_load, ctx, pkg_name, &ptr->p);
 	UCI_TRAP_RESTORE(ctx);
 	ctx->err = 0;
 
