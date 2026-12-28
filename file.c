@@ -733,7 +733,9 @@ static char *uci_config_path(struct uci_context *ctx, const char *name, bool con
 	UCI_ASSERT(ctx, uci_validate_package(name));
 	if (!confdir)
 		return NULL;
-	filename = uci_malloc(ctx, strlen(name) + strlen(confdir) + 2);
+	filename = malloc(strlen(name) + strlen(confdir) + 2);
+	if (!filename)
+		UCI_THROW(ctx, UCI_ERR_MEM);
 	sprintf(filename, "%s/%s", confdir, name);
 
 	return filename;
