@@ -133,8 +133,7 @@ uci_lookup_section_ref(struct uci_section *s)
 			typestr_len = maxlen;
 		}
 
-		if (typestr)
-			sprintf(typestr, "@%s[%d]", ti->name, ti->idx);
+		sprintf(typestr, "@%s[%d]", ti->name, ti->idx);
 
 		ret = typestr;
 	} else {
