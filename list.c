@@ -127,8 +127,7 @@ uci_free_option(struct uci_option *o)
 
 	switch(o->type) {
 	case UCI_TYPE_STRING:
-		if ((o->v.string != uci_dataptr(o)) &&
-			(o->v.string != NULL))
+		if (o->v.string != uci_dataptr(o))
 			free(o->v.string);
 		break;
 	case UCI_TYPE_LIST:
