@@ -177,9 +177,6 @@ static void uci_fixup_section(struct uci_context *ctx, struct uci_section *s)
 	struct uci_element *e;
 	char buf[16];
 
-	if (!s || s->e.name)
-		return;
-
 	/*
 	 * Generate a name for unnamed sections. This is used as reference
 	 * when locating or updating the section from apps/scripts.
