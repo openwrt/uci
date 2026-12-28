@@ -240,7 +240,8 @@ static void uci_show_value(struct uci_option *o, bool quote)
 			const char *p;
 			bool has_space = false;
 
-			printf("%s", (sep ? delimiter : ""));
+			if (sep)
+				fputs(delimiter, stdout);
 			for (p = e->name; *p; p++) {
 				if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
 					has_space = true;
@@ -248,7 +249,7 @@ static void uci_show_value(struct uci_option *o, bool quote)
 				}
 			}
 			if (!has_space && !quote)
-				printf("%s", e->name);
+				fputs(e->name, stdout);
 			else
 				uci_print_value(stdout, e->name);
 			sep = true;
