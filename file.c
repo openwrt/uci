@@ -657,6 +657,12 @@ int uci_export(struct uci_context *ctx, FILE *stream, struct uci_package *packag
 		}
 	}
 
+	if (ctx->buf) {
+		free(ctx->buf);
+		ctx->buf = NULL;
+		ctx->bufsz = 0;
+	}
+
 	return 0;
 }
 
