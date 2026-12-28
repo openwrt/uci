@@ -22,7 +22,6 @@
 #include <sys/file.h>
 #include <stdbool.h>
 #include <unistd.h>
-#include <ctype.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -75,7 +74,8 @@ __private bool uci_validate_str(const char *str, bool name, bool package)
 	for (; *str; str++) {
 		unsigned char c = *str;
 
-		if (isalnum(c) || c == '_')
+		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+		    (c >= 'a' && c <= 'z') || c == '_')
 			continue;
 
 		if (c == '-' && package)
