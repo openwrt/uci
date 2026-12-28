@@ -175,8 +175,7 @@ uci_get_errorstr(struct uci_context *ctx, char **dest, const char *prefix)
 	}
 
 	if (!dest) {
-		strcat(error_info, "\n");
-		fprintf(stderr, "%s%s%s%s%s%s",
+		fprintf(stderr, "%s%s%s%s%s%s\n",
 			(prefix ? prefix : ""), (prefix ? ": " : ""),
 			(ctx && ctx->func ? ctx->func : ""), (ctx && ctx->func ? ": " : ""),
 			uci_errstr[err],
