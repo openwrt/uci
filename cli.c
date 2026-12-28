@@ -303,8 +303,8 @@ static void uci_show_changes(struct uci_package *p)
 
 	uci_foreach_element(&p->saved_delta, e) {
 		struct uci_delta *h = uci_to_delta(e);
-		char *prefix = "";
-		char *op = "=";
+		const char *prefix = "";
+		const char *op = "=";
 
 		switch(h->cmd) {
 		case UCI_CMD_REMOVE:
