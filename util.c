@@ -27,7 +27,6 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <libgen.h>
 
 #include "uci.h"
 #include "uci_internal.h"
@@ -193,12 +192,11 @@ __private FILE *uci_open_stream(struct uci_context *ctx, const char *filename, c
 	char *filename2 = NULL;
 
 	if (create) {
+		const char *src = origfilename ? origfilename : filename;
+		const char *slash = strrchr(src, '/');
+
 		flags |= O_CREAT;
-		if (origfilename) {
-			name = basename((char *) origfilename);
-		} else {
-			name = basename((char *) filename);
-		}
+		name = (char *)(slash ? slash + 1 : src);
 		if ((asprintf(&filename2, "%s/%s", ctx->confdir, name) < 0) || !filename2) {
 			UCI_THROW(ctx, UCI_ERR_MEM);
 		} else {
