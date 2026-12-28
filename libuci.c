@@ -75,6 +75,8 @@ void uci_free_context(struct uci_context *ctx)
 
 	if (ctx->confdir != uci_confdir)
 		free(ctx->confdir);
+	if (ctx->conf2dir != uci_conf2dir)
+		free(ctx->conf2dir);
 	if (ctx->savedir != uci_savedir)
 		free(ctx->savedir);
 

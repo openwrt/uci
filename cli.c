@@ -63,6 +63,7 @@ struct uci_type_list {
 
 static struct uci_type_list *type_list = NULL;
 static char *typestr = NULL;
+static int typestr_len = 0;
 static const char *cur_section_ref = NULL;
 
 static int uci_cmd(int argc, char **argv);
@@ -79,6 +80,7 @@ uci_reset_typelist(void)
 	if (typestr) {
 		free(typestr);
 		typestr = NULL;
+		typestr_len = 0;
 	}
 	cur_section_ref = NULL;
 }
@@ -110,18 +112,16 @@ uci_lookup_section_ref(struct uci_section *s)
 
 	if (s->anonymous) {
 		maxlen = strlen(s->type) + 1 + 2 + 10;
-		if (!typestr) {
-			typestr = malloc(maxlen);
-			if (!typestr)
-				return NULL;
-		} else {
+		if (maxlen > typestr_len) {
 			void *p = realloc(typestr, maxlen);
 			if (!p) {
 				free(typestr);
+				typestr = NULL;
+				typestr_len = 0;
 				return NULL;
 			}
-
 			typestr = p;
+			typestr_len = maxlen;
 		}
 
 		if (typestr)
@@ -578,8 +578,10 @@ static int uci_batch_cmd(void)
 	argv[i] = NULL;
 
 	if (i > 0) {
-		if (!strcasecmp(argv[0], "exit"))
+		if (!strcasecmp(argv[0], "exit")) {
+			free(argv[0]);
 			return 254;
+		}
 		ret = uci_cmd(i, argv);
 	} else
 		return 0;
