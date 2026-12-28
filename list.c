@@ -502,7 +502,7 @@ uci_expand_ptr(struct uci_context *ctx, struct uci_ptr *ptr, bool complete)
 	UCI_ASSERT(ctx, ptr->p != NULL);
 
 	/* fill in missing string info */
-	if (ptr->p && !ptr->package)
+	if (!ptr->package)
 		ptr->package = ptr->p->e.name;
 	if (ptr->s && !ptr->section)
 		ptr->section = ptr->s->e.name;
