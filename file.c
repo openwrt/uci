@@ -476,8 +476,8 @@ static void uci_parse_option(struct uci_context *ctx, bool list)
 	struct uci_element *e;
 	struct uci_ptr ptr;
 	int ofs_name, ofs_value;
-	char *name = NULL;
-	char *value = NULL;
+	char *name;
+	char *value;
 
 	if (!pctx->section)
 		uci_parse_error(ctx, "option/list command found before the first section");
@@ -757,7 +757,7 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 	FILE *f1, *f2 = NULL;
 	char *volatile name = NULL;
 	char *volatile path = NULL;
-	char *filename = NULL;
+	char *filename;
 	struct stat statbuf;
 	volatile bool do_rename = false;
 	const char *confdir;
