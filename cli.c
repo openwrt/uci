@@ -580,7 +580,6 @@ static int uci_batch_cmd(void)
 			cli_error("Too many arguments\n");
 			return 1;
 		}
-		argv[i] = NULL;
 		if (uci_parse_argument(ctx, input, &str, &argv[i]) != UCI_OK) {
 			cli_perror();
 			i = 0;
