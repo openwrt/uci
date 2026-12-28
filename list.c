@@ -570,7 +570,7 @@ int uci_delete(struct uci_context *ctx, struct uci_ptr *ptr)
 			if (index == 0) {
 				if (!internal && p->has_delta)
 					uci_add_delta(ctx, &p->delta, UCI_CMD_REMOVE, ptr->section, ptr->option, ptr->value);
-				uci_free_option(uci_to_option(e2));
+				uci_free_element(e2);
 				return 0;
 			}
 			index--;
@@ -609,7 +609,7 @@ int uci_add_list(struct uci_context *ctx, struct uci_ptr *ptr)
 	}
 
 	/* create new item */
-	e1 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, ptr->value, sizeof(struct uci_option));
+	e1 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, ptr->value, sizeof(struct uci_element));
 
 	if (!ptr->o) {
 		/* create new list */
@@ -620,7 +620,7 @@ int uci_add_list(struct uci_context *ctx, struct uci_ptr *ptr)
 		/* create new list and add old string value as item to list */
 		struct uci_option *old = ptr->o;
 		UCI_TRAP_SAVE(ctx, error);
-		e2 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, old->v.string, sizeof(struct uci_option));
+		e2 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, old->v.string, sizeof(struct uci_element));
 		ptr->o = uci_alloc_list(ptr->s, ptr->option, &old->e.list);
 		UCI_TRAP_RESTORE(ctx);
 		uci_list_add(&ptr->o->v.list, &e2->list);
@@ -670,8 +670,8 @@ int uci_del_list(struct uci_context *ctx, struct uci_ptr *ptr)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_LIST_DEL, ptr->section, ptr->option, ptr->value);
 
 	uci_foreach_element_safe(&ptr->o->v.list, tmp, e) {
-		if (!strcmp(ptr->value, uci_to_option(e)->e.name)) {
-			uci_free_option(uci_to_option(e));
+		if (!strcmp(ptr->value, e->name)) {
+			uci_free_element(e);
 		}
 	}
 
