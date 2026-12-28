@@ -627,7 +627,7 @@ static void uci_export_package(struct uci_package *p, FILE *stream, bool header)
 		fprintf(stream, "\nconfig %s", uci_escape(ctx, sec->type));
 		if (!sec->anonymous || (ctx->flags & UCI_FLAG_EXPORT_NAME))
 			fprintf(stream, " '%s'", uci_escape(ctx, sec->e.name));
-		fprintf(stream, "\n");
+		fputc('\n', stream);
 		uci_foreach_element(&sec->options, o) {
 			struct uci_option *opt = uci_to_option(o);
 			switch(opt->type) {
@@ -647,7 +647,7 @@ static void uci_export_package(struct uci_package *p, FILE *stream, bool header)
 			}
 		}
 	}
-	fprintf(stream, "\n");
+	fputc('\n', stream);
 }
 
 int uci_export(struct uci_context *ctx, FILE *stream, struct uci_package *package, bool header)
