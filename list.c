@@ -161,15 +161,12 @@ uci_alloc_list(struct uci_section *s, const char *name, struct uci_list *after)
 /* Based on an efficient hash function published by D. J. Bernstein */
 static unsigned int djbhash(unsigned int hash, char *str)
 {
-	int len = strlen(str);
-	int i;
-
 	/* initial value */
 	if (hash == ~0U)
 		hash = 5381;
 
-	for(i = 0; i < len; i++) {
-		hash = ((hash << 5) + hash) + str[i];
+	while (*str) {
+		hash = ((hash << 5) + hash) + (unsigned char)*str++;
 	}
 	return (hash & 0x7FFFFFFF);
 }
