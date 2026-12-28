@@ -225,7 +225,6 @@ static void uci_show_value(struct uci_option *o, bool quote)
 {
 	struct uci_element *e;
 	bool sep = false;
-	char *space;
 
 	switch(o->type) {
 	case UCI_TYPE_STRING:
@@ -237,9 +236,17 @@ static void uci_show_value(struct uci_option *o, bool quote)
 		break;
 	case UCI_TYPE_LIST:
 		uci_foreach_element(&o->v.list, e) {
+			const char *p;
+			bool has_space = false;
+
 			printf("%s", (sep ? delimiter : ""));
-			space = strpbrk(e->name, " \t\r\n");
-			if (!space && !quote)
+			for (p = e->name; *p; p++) {
+				if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+					has_space = true;
+					break;
+				}
+			}
+			if (!has_space && !quote)
 				printf("%s", e->name);
 			else
 				uci_print_value(stdout, e->name);
