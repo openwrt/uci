@@ -255,8 +255,7 @@ uci_free_section(struct uci_section *s)
 	uci_foreach_element_safe(&s->options, tmp, o) {
 		uci_free_option(uci_to_option(o));
 	}
-	if ((s->type != uci_dataptr(s)) &&
-		(s->type != NULL))
+	if (s->type != uci_dataptr(s))
 		free(s->type);
 	uci_free_element(&s->e);
 }
