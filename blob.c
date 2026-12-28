@@ -66,7 +66,7 @@ uci_array_to_blob(struct blob_buf *b, struct uci_option *o,
 		  enum blobmsg_type type)
 {
 	struct uci_element *e;
-	char *str, *next, *word;
+	char *next, *word;
 
 	if (o->type == UCI_TYPE_LIST) {
 		uci_foreach_element(&o->v.list, e) {
@@ -75,8 +75,19 @@ uci_array_to_blob(struct blob_buf *b, struct uci_option *o,
 		return;
 	}
 
-	str = strdup(o->v.string);
-	next = str;
+	char buf[256];
+	size_t len = strlen(o->v.string);
+	char *heap = NULL;
+
+	if (len < sizeof(buf)) {
+		memcpy(buf, o->v.string, len + 1);
+		next = buf;
+	} else {
+		heap = strdup(o->v.string);
+		if (!heap)
+			return;
+		next = heap;
+	}
 
 	while ((word = strsep(&next, " \t")) != NULL) {
 		if (!*word)
@@ -85,7 +96,7 @@ uci_array_to_blob(struct blob_buf *b, struct uci_option *o,
 		uci_attr_to_blob(b, word, NULL, type);
 	}
 
-	free(str);
+	free(heap);
 }
 
 static int
