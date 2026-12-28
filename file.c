@@ -608,7 +608,7 @@ static const char *uci_escape(struct uci_context *ctx, const char *str)
 			break;
 
 		memcpy(&ctx->buf[ofs], UCI_QUOTE_ESCAPE, sizeof(UCI_QUOTE_ESCAPE));
-		ofs += strlen(&ctx->buf[ofs]);
+		ofs += sizeof(UCI_QUOTE_ESCAPE) - 1;
 		str = end + 1;
 	}
 
