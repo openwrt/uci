@@ -554,7 +554,7 @@ int uci_reorder_section(struct uci_context *ctx, struct uci_section *s, int pos)
 	struct uci_package *p = s->package;
 	bool internal = ctx && ctx->internal;
 	bool changed = false;
-	char order[32];
+	char order[16];
 
 	UCI_HANDLE_ERR(ctx);
 
