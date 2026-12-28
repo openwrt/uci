@@ -769,7 +769,7 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 		UCI_THROW(ctx, UCI_ERR_INVAL);
 
 	confdir = p->uses_conf2 ? ctx->conf2dir : ctx->confdir;
-	sz = snprintf(NULL, 0, "%s/.%s.uci-XXXXXX", confdir, p->e.name);
+	sz = strlen(confdir) + strlen(p->e.name) + sizeof("/..uci-XXXXXX") - 1;
 	filename = alloca(sz + 1);
 	snprintf(filename, sz + 1, "%s/.%s.uci-XXXXXX", confdir, p->e.name);
 
