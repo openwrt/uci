@@ -479,7 +479,7 @@ done:
 	if (ret != UCI_OK)
 		cli_perror();
 	else if (s)
-		fprintf(stdout, "%s\n", s->e.name);
+		puts(s->e.name);
 
 	return ret;
 }
