@@ -513,9 +513,17 @@ static void uci_parse_line(struct uci_context *ctx, bool single)
 	/* Skip whitespace characters at the start of line */
 	skip_whitespace(ctx);
 	do {
-		word = strtok(pctx_cur_str(pctx), " \t");
-		if (!word)
+		char *p;
+		while (pctx_cur_char(pctx) == ' ' || pctx_cur_char(pctx) == '\t')
+			pctx->pos++;
+		word = pctx_cur_str(pctx);
+		if (!*word)
 			return;
+		p = word;
+		while (*p && *p != ' ' && *p != '\t')
+			p++;
+		if (*p)
+			*p = 0;
 
 		switch(word[0]) {
 			case 0:
