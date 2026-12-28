@@ -201,15 +201,15 @@ static void cli_error(const char *fmt, ...)
 
 static void uci_print_value(FILE *f, const char *v)
 {
-	fprintf(f, "'");
+	fputc('\'', f);
 	while (*v) {
 		if (*v != '\'')
 			fputc(*v, f);
 		else
-			fprintf(f, "'\\''");
+			fputs("'\\''", f);
 		v++;
 	}
-	fprintf(f, "'");
+	fputc('\'', f);
 }
 
 static void uci_show_value(struct uci_option *o, bool quote)
