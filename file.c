@@ -814,9 +814,6 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 	if ((flock(fd, LOCK_EX) < 0) && (errno != ENOSYS))
 		UCI_THROW(ctx, UCI_ERR_IO);
 
-	if (lseek(fd, 0, SEEK_SET) < 0)
-		UCI_THROW(ctx, UCI_ERR_IO);
-
 	f2 = fdopen(fd, "w+");
 	if (!f2)
 		UCI_THROW(ctx, UCI_ERR_IO);
