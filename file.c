@@ -931,13 +931,17 @@ static struct uci_package *uci_file_load(struct uci_context *ctx,
 		break;
 	default:
 		/* config in /etc/config */
-		conf2 = true;
-		filename = uci_config_path(ctx, name, conf2);
-		if (!filename || stat(filename, &st) != 0) {
-			conf2 = false;
-			free(filename);
-			filename = uci_config_path(ctx, name, conf2);
+		conf2 = false;
+		if (ctx->conf2dir && uci_validate_package(name)) {
+			char pathbuf[256];
+			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->conf2dir, name);
+			if (len > 0 && (size_t)len < sizeof(pathbuf) && stat(pathbuf, &st) == 0) {
+				conf2 = true;
+				filename = uci_strdup(ctx, pathbuf);
+			}
 		}
+		if (!conf2)
+			filename = uci_config_path(ctx, name, false);
 		confdir = true;
 		break;
 	}
