@@ -188,11 +188,11 @@ static inline int uci_parse_delta_tuple(struct uci_context *ctx, struct uci_ptr 
 
 	switch(c) {
 	case UCI_CMD_REORDER:
-		if (!ptr->value || ptr->option)
+		if (ptr->option)
 			goto error;
 		break;
 	case UCI_CMD_RENAME:
-		if (!ptr->value || !uci_validate_name(ptr->value))
+		if (!uci_validate_name(ptr->value))
 			goto error;
 		break;
 	case UCI_CMD_LIST_ADD:
