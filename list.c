@@ -600,7 +600,9 @@ int uci_delete(struct uci_context *ctx, struct uci_ptr *ptr)
 	UCI_ASSERT(ctx, ptr->s);
 
 	if (ptr->o && ptr->o->type == UCI_TYPE_LIST && ptr->value && *ptr->value) {
-		if (!sscanf(ptr->value, "%d", &index))
+		char *end;
+		index = strtol(ptr->value, &end, 10);
+		if (end == ptr->value)
 			return 1;
 
 		uci_foreach_element_safe(&ptr->o->v.list, tmp, e2) {

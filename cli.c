@@ -479,7 +479,6 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 {
 	struct uci_ptr ptr;
 	int ret = UCI_OK;
-	int dummy;
 
 	if (argc != 2)
 		return 255;
@@ -536,8 +535,12 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 		ret = uci_reorder_section(ctx, ptr.s, strtoul(ptr.value, NULL, 10));
 		break;
 	case CMD_DEL:
-		if (ptr.value && !sscanf(ptr.value, "%d", &dummy))
-			return 1;
+		if (ptr.value) {
+			char *end;
+			strtol(ptr.value, &end, 10);
+			if (end == ptr.value)
+				return 1;
+		}
 		ret = uci_delete(ctx, &ptr);
 		break;
 	}
