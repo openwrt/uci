@@ -188,10 +188,10 @@ __private FILE *uci_open_stream(struct uci_context *ctx, const char *filename, c
 	int fd, ret;
 	int flags = (write ? O_RDWR : O_RDONLY);
 	mode_t mode = UCI_FILEMODE;
-	char *name = NULL;
-	char *filename2 = NULL;
 
 	if (create) {
+		char *name;
+		char *filename2 = NULL;
 		const char *src = origfilename ? origfilename : filename;
 		const char *slash = strrchr(src, '/');
 
