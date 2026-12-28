@@ -22,8 +22,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <dlfcn.h>
-#include <glob.h>
 #include "uci.h"
 
 static const char *uci_errstr[] = {
