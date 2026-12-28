@@ -445,7 +445,7 @@ static void uci_parse_config(struct uci_context *ctx)
 	type = pctx_str(pctx, ofs_type);
 	name = pctx_str(pctx, ofs_name);
 
-	if (!name || !name[0]) {
+	if (!name[0]) {
 		ctx->internal = !pctx->merge;
 		UCI_NESTED(uci_add_section, ctx, pctx->package, type, &pctx->section);
 	} else {
