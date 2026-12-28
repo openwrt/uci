@@ -639,44 +639,40 @@ static int uci_batch(void)
 
 static int uci_cmd(int argc, char **argv)
 {
-	int cmd = 0;
+	static const struct {
+		const char *name;
+		unsigned char cmd;
+	} cmds[] = {
+		{ "show", CMD_SHOW },
+		{ "changes", CMD_CHANGES },
+		{ "export", CMD_EXPORT },
+		{ "commit", CMD_COMMIT },
+		{ "get", CMD_GET },
+		{ "set", CMD_SET },
+		{ "ren", CMD_RENAME },
+		{ "rename", CMD_RENAME },
+		{ "revert", CMD_REVERT },
+		{ "reorder", CMD_REORDER },
+		{ "del", CMD_DEL },
+		{ "delete", CMD_DEL },
+		{ "import", CMD_IMPORT },
+		{ "help", CMD_HELP },
+		{ "add", CMD_ADD },
+		{ "add_list", CMD_ADD_LIST },
+		{ "del_list", CMD_DEL_LIST },
+	};
+	int cmd = -1;
+	size_t i;
 
 	if (!strcasecmp(argv[0], "batch") && !(flags & CLI_FLAG_BATCH))
 		return uci_batch();
-	else if (!strcasecmp(argv[0], "show"))
-		cmd = CMD_SHOW;
-	else if (!strcasecmp(argv[0], "changes"))
-		cmd = CMD_CHANGES;
-	else if (!strcasecmp(argv[0], "export"))
-		cmd = CMD_EXPORT;
-	else if (!strcasecmp(argv[0], "commit"))
-		cmd = CMD_COMMIT;
-	else if (!strcasecmp(argv[0], "get"))
-		cmd = CMD_GET;
-	else if (!strcasecmp(argv[0], "set"))
-		cmd = CMD_SET;
-	else if (!strcasecmp(argv[0], "ren") ||
-	         !strcasecmp(argv[0], "rename"))
-		cmd = CMD_RENAME;
-	else if (!strcasecmp(argv[0], "revert"))
-		cmd = CMD_REVERT;
-	else if (!strcasecmp(argv[0], "reorder"))
-		cmd = CMD_REORDER;
-	else if (!strcasecmp(argv[0], "del") ||
-	         !strcasecmp(argv[0], "delete"))
-		cmd = CMD_DEL;
-	else if (!strcasecmp(argv[0], "import"))
-		cmd = CMD_IMPORT;
-	else if (!strcasecmp(argv[0], "help"))
-		cmd = CMD_HELP;
-	else if (!strcasecmp(argv[0], "add"))
-		cmd = CMD_ADD;
-	else if (!strcasecmp(argv[0], "add_list"))
-		cmd = CMD_ADD_LIST;
-	else if (!strcasecmp(argv[0], "del_list"))
-		cmd = CMD_DEL_LIST;
-	else
-		cmd = -1;
+
+	for (i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
+		if (!strcasecmp(argv[0], cmds[i].name)) {
+			cmd = cmds[i].cmd;
+			break;
+		}
+	}
 
 	switch(cmd) {
 		case CMD_ADD_LIST:
