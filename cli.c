@@ -228,11 +228,12 @@ static void uci_show_value(struct uci_option *o, bool quote)
 
 	switch(o->type) {
 	case UCI_TYPE_STRING:
-		if (quote)
+		if (quote) {
 			uci_print_value(stdout, o->v.string);
-		else
-			printf("%s", o->v.string);
-		printf("\n");
+			putchar('\n');
+		} else {
+			puts(o->v.string);
+		}
 		break;
 	case UCI_TYPE_LIST:
 		uci_foreach_element(&o->v.list, e) {
@@ -252,10 +253,10 @@ static void uci_show_value(struct uci_option *o, bool quote)
 				uci_print_value(stdout, e->name);
 			sep = true;
 		}
-		printf("\n");
+		putchar('\n');
 		break;
 	default:
-		printf("<unknown>\n");
+		puts("<unknown>");
 		break;
 	}
 }
@@ -516,7 +517,7 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 		if (ptr.o)
 			uci_show_value(ptr.o, false);
 		else if (ptr.s)
-			printf("%s\n", ptr.s->type);
+			puts(ptr.s->type);
 		break;
 	case CMD_RENAME:
 		ret = uci_rename(ctx, &ptr);
