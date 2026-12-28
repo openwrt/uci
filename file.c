@@ -907,8 +907,6 @@ static char **uci_list_config_files(struct uci_context *ctx)
 	while ((de = readdir(d)) != NULL && i < count) {
 		const char *name = de->d_name;
 		size_t len;
-		if (strchr(name, '.'))
-			continue;
 		if (!uci_validate_package(name))
 			continue;
 		if (de->d_type == DT_DIR)
