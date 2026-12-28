@@ -58,8 +58,7 @@ uci_free_delta(struct uci_delta *h)
 {
 	if (!h)
 		return;
-	if ((h->section != NULL) &&
-		(h->section != uci_dataptr(h))) {
+	if (h->section != uci_dataptr(h)) {
 		free(h->section);
 		free(h->value);
 	}
