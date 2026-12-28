@@ -261,20 +261,19 @@ error:
 /* returns the number of changes that were successfully parsed */
 static int uci_parse_delta(struct uci_context *ctx, FILE *stream, struct uci_package *p)
 {
-	struct uci_parse_context *pctx;
+	struct uci_parse_context pctx = { 0 };
 	volatile int changes = 0;
 
 	/* make sure no memory from previous parse attempts is leaked */
 	uci_cleanup(ctx);
 
-	pctx = (struct uci_parse_context *) uci_malloc(ctx, sizeof(struct uci_parse_context));
-	ctx->pctx = pctx;
-	pctx->file = stream;
+	ctx->pctx = &pctx;
+	pctx.file = stream;
 
-	while (!feof(pctx->file)) {
-		pctx->pos = 0;
+	while (!feof(pctx.file)) {
+		pctx.pos = 0;
 		uci_getln(ctx, 0);
-		if (!pctx->buf[0])
+		if (!pctx.buf[0])
 			continue;
 
 		/*
@@ -290,6 +289,8 @@ error:
 	}
 
 	/* no error happened, we can get rid of the parser context now */
+	ctx->pctx = NULL;
+	free(pctx.buf);
 	uci_cleanup(ctx);
 	return changes;
 }
