@@ -157,7 +157,7 @@ uci_perror(struct uci_context *ctx, const char *str)
 void
 uci_get_errorstr(struct uci_context *ctx, char **dest, const char *prefix)
 {
-	static char error_info[128] = { 0 };
+	char error_info[128];
 	int err;
 
 	error_info[0] = '\0';
