@@ -304,9 +304,6 @@ int uci_parse_argument(struct uci_context *ctx, FILE *stream, char **str, char *
 static int
 uci_fill_ptr(struct uci_context *ctx, struct uci_ptr *ptr, struct uci_element *e)
 {
-	UCI_ASSERT(ctx, ptr != NULL);
-	UCI_ASSERT(ctx, e != NULL);
-
 	memset(ptr, 0, sizeof(struct uci_ptr));
 	switch(e->type) {
 	case UCI_TYPE_OPTION:
