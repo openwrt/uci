@@ -32,9 +32,9 @@ uci_attr_to_blob(struct blob_buf *b, const char *str,
 		blobmsg_add_string(b, name, str);
 		break;
 	case BLOBMSG_TYPE_BOOL:
-		if (!strcmp(str, "true") || !strcmp(str, "1"))
+		if ((str[0] == '1' && !str[1]) || !strcmp(str, "true"))
 			intval = 1;
-		else if (!strcmp(str, "false") || !strcmp(str, "0"))
+		else if ((str[0] == '0' && !str[1]) || !strcmp(str, "false"))
 			intval = 0;
 		else
 			return false;
