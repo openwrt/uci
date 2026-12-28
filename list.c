@@ -692,10 +692,7 @@ int uci_del_list(struct uci_context *ctx, struct uci_ptr *ptr)
 	UCI_ASSERT(ctx, ptr->s);
 	UCI_ASSERT(ctx, ptr->value);
 
-	if (!(ptr->o && ptr->option))
-		return 0;
-
-	if ((ptr->o->type != UCI_TYPE_LIST))
+	if (!ptr->o || !ptr->option || ptr->o->type != UCI_TYPE_LIST)
 		return 0;
 
 	p = ptr->p;
