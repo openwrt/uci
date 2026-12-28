@@ -147,27 +147,17 @@ __uci_element_to_blob(struct blob_buf *b, struct uci_element *e,
 	return ret;
 }
 
-static int
-__uci_to_blob(struct blob_buf *b, struct uci_section *s,
-	      const struct uci_blob_param_list *p)
-{
-	struct uci_element *e;
-	int ret = 0;
-
-	uci_foreach_element(&s->options, e)
-		ret += __uci_element_to_blob(b, e, p);
-
-	return ret;
-}
-
 int
 uci_to_blob(struct blob_buf *b, struct uci_section *s,
 	    const struct uci_blob_param_list *p)
 {
+	struct uci_element *e;
 	int ret = 0;
 	int i;
 
-	ret += __uci_to_blob(b, s, p);
+	uci_foreach_element(&s->options, e)
+		ret += __uci_element_to_blob(b, e, p);
+
 	for (i = 0; i < p->n_next; i++)
 		ret += uci_to_blob(b, s, p->next[i]);
 
