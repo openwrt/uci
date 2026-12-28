@@ -664,7 +664,7 @@ static int uci_cmd(int argc, char **argv)
 	int cmd = -1;
 	size_t i;
 
-	if (!strcasecmp(argv[0], "batch") && !(flags & CLI_FLAG_BATCH))
+	if (!(flags & CLI_FLAG_BATCH) && !strcasecmp(argv[0], "batch"))
 		return uci_batch();
 
 	for (i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
