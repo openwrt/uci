@@ -291,7 +291,6 @@ error:
 	/* no error happened, we can get rid of the parser context now */
 	ctx->pctx = NULL;
 	free(pctx.buf);
-	uci_cleanup(ctx);
 	return changes;
 }
 
