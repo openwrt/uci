@@ -222,10 +222,11 @@ __private FILE *uci_open_stream(struct uci_context *ctx, const char *filename, c
 	if ((ret < 0) && (errno != ENOSYS))
 		goto error_close;
 
-	ret = lseek(fd, 0, pos);
-
-	if (ret < 0)
-		goto error_unlock;
+	if (pos != SEEK_SET) {
+		ret = lseek(fd, 0, pos);
+		if (ret < 0)
+			goto error_unlock;
+	}
 
 	file = fdopen(fd, (write ? "w+" : "r"));
 	if (file)
