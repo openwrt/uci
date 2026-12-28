@@ -323,10 +323,10 @@ static void uci_show_changes(struct uci_package *p)
 		if (e->name)
 			printf(".%s", e->name);
 		if (h->cmd != UCI_CMD_REMOVE) {
-			printf("%s", op);
+			fputs(op, stdout);
 			uci_print_value(stdout, h->value);
 		}
-		printf("\n");
+		putchar('\n');
 	}
 }
 
