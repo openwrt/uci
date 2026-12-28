@@ -30,6 +30,46 @@ static bool uci_list_set_pos(struct uci_list *head, struct uci_list *ptr, int po
 	return (old_head != new_head);
 }
 
+static bool
+uci_element_name_is_inline(struct uci_element *e)
+{
+	if (!e->name)
+		return false;
+
+	switch (e->type) {
+	case UCI_TYPE_PACKAGE:
+		return e->name == uci_dataptr(uci_to_package(e));
+	case UCI_TYPE_PATH:
+	case UCI_TYPE_ITEM:
+		return e->name == uci_dataptr(e);
+	case UCI_TYPE_OPTION: {
+		struct uci_option *o = uci_to_option(e);
+		if (o->type == UCI_TYPE_LIST)
+			return e->name == uci_dataptr(o);
+		if (o->type == UCI_TYPE_STRING && o->v.string == uci_dataptr(o))
+			return e->name == o->v.string + strlen(o->v.string) + 1;
+		return false;
+	}
+	case UCI_TYPE_SECTION: {
+		struct uci_section *s = uci_to_section(e);
+		if (s->type == uci_dataptr(s))
+			return e->name == s->type + strlen(s->type) + 1;
+		return false;
+	}
+	case UCI_TYPE_DELTA: {
+		struct uci_delta *h = uci_to_delta(e);
+		if (h->section == uci_dataptr(h)) {
+			const char *end = h->value ? h->value + strlen(h->value) + 1
+						   : h->section + strlen(h->section) + 1;
+			return e->name == end;
+		}
+		return false;
+	}
+	default:
+		return false;
+	}
+}
+
 /*
  * uci_alloc_generic allocates a new uci_element with payload
  * payload is appended to the struct to save memory and reduce fragmentation
@@ -38,32 +78,26 @@ __private struct uci_element *
 uci_alloc_generic(struct uci_context *ctx, int type, const char *name, int size)
 {
 	struct uci_element *e;
-	int datalen = size;
+	int namelen = name ? strlen(name) + 1 : 0;
 	void *ptr;
 
-	ptr = uci_malloc(ctx, datalen);
+	ptr = uci_malloc(ctx, size + namelen);
 	e = (struct uci_element *) ptr;
 	e->type = type;
 	if (name) {
-		UCI_TRAP_SAVE(ctx, error);
-		e->name = uci_strdup(ctx, name);
-		UCI_TRAP_RESTORE(ctx);
+		e->name = (char *)ptr + size;
+		memcpy(e->name, name, namelen);
 	}
 	uci_list_init(&e->list);
-	goto done;
 
-error:
-	free(ptr);
-	UCI_THROW(ctx, ctx->err);
-
-done:
 	return e;
 }
 
 __private void
 uci_free_element(struct uci_element *e)
 {
-	free(e->name);
+	if (!uci_element_name_is_inline(e))
+		free(e->name);
 	if (!uci_list_empty(&e->list))
 		uci_list_del(&e->list);
 	free(e);
@@ -503,7 +537,8 @@ int uci_rename(struct uci_context *ctx, struct uci_ptr *ptr)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_RENAME, ptr->section, ptr->option, ptr->value);
 
 	n = uci_strdup(ctx, ptr->value);
-	free(e->name);
+	if (!uci_element_name_is_inline(e))
+		free(e->name);
 	e->name = n;
 
 	if (e->type == UCI_TYPE_SECTION)
