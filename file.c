@@ -25,7 +25,6 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <ctype.h>
-#include <glob.h>
 #include <dirent.h>
 #include <string.h>
 #include <stdlib.h>
@@ -863,11 +862,6 @@ static inline char *get_filename(char *path)
 	return p;
 }
 
-static int cmp_str(const void *a, const void *b)
-{
-	return strcmp(*(const char *const *)a, *(const char *const *)b);
-}
-
 static char **uci_list_config_files(struct uci_context *ctx)
 {
 	DIR *d;
@@ -927,7 +921,15 @@ static char **uci_list_config_files(struct uci_context *ctx)
 	}
 	closedir(d);
 
-	qsort(configs, i, sizeof(char *), cmp_str);
+	for (size_t k = 1; k < i; k++) {
+		char *key = configs[k];
+		size_t m = k;
+		while (m > 0 && strcmp(configs[m - 1], key) > 0) {
+			configs[m] = configs[m - 1];
+			m--;
+		}
+		configs[m] = key;
+	}
 	return configs;
 }
 
