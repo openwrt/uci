@@ -332,40 +332,47 @@ uci_lookup_list(struct uci_list *list, const char *name)
 static struct uci_element *
 uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 {
-	char *idxstr, *t, *section, *name;
+	const char *idxstr, *t, *section, *name;
 	struct uci_element *e = NULL;
 	struct uci_section *s;
+	size_t namelen = 0;
+	char *endptr = NULL;
 	int idx, c;
 
-	section = uci_strdup(ctx, ptr->section);
-	name = idxstr = section + 1;
-
+	section = ptr->section;
 	if (section[0] != '@')
 		goto error;
 
+	name = section + 1;
+
 	/* parse the section index part */
-	idxstr = strchr(idxstr, '[');
+	idxstr = strchr(name, '[');
 	if (!idxstr)
 		goto error;
-	*idxstr = 0;
+	namelen = idxstr - name;
 	idxstr++;
 
 	t = strchr(idxstr, ']');
-	if (!t)
-		goto error;
-	if (t[1] != 0)
-		goto error;
-	*t = 0;
-
-	t = NULL;
-	idx = strtol(idxstr, &t, 10);
-	if (t && *t)
+	if (!t || t[1] != 0)
 		goto error;
 
-	if (!*name)
+	idx = strtol(idxstr, &endptr, 10);
+	if (endptr != t)
+		goto error;
+
+	if (namelen == 0) {
 		name = NULL;
-	else if (!uci_validate_type(name))
-		goto error;
+	} else {
+		size_t i;
+		for (i = 0; i < namelen; i++) {
+			unsigned char ch = name[i];
+			if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
+			    (ch >= 'A' && ch <= 'Z') || ch == '_')
+				continue;
+			if (ch < 33 || ch > 126)
+				goto error;
+		}
+	}
 
 	/* if the given index is negative, it specifies the section number from
 	 * the end of the list */
@@ -373,7 +380,7 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 		c = 0;
 		uci_foreach_element(&ptr->p->sections, e) {
 			s = uci_to_section(e);
-			if (name && (strcmp(s->type, name) != 0))
+			if (name && (strncmp(s->type, name, namelen) != 0 || s->type[namelen] != '\0'))
 				continue;
 
 			c++;
@@ -384,7 +391,7 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 	c = 0;
 	uci_foreach_element(&ptr->p->sections, e) {
 		s = uci_to_section(e);
-		if (name && (strcmp(s->type, name) != 0))
+		if (name && (strncmp(s->type, name, namelen) != 0 || s->type[namelen] != '\0'))
 			continue;
 
 		if (idx == c)
@@ -395,11 +402,9 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 	goto done;
 
 error:
-	free(section);
 	memset(ptr, 0, sizeof(struct uci_ptr));
 	UCI_THROW(ctx, UCI_ERR_INVAL);
 done:
-	free(section);
 	if (e)
 		ptr->section = e->name;
 	return e;
