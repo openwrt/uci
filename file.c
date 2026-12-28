@@ -24,7 +24,6 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <ctype.h>
 #include <dirent.h>
 #include <string.h>
 #include <stdlib.h>
@@ -101,6 +100,11 @@ static bool parse_backslash(struct uci_context *ctx)
 	return true;
 }
 
+static inline bool uci_isspace(unsigned char c)
+{
+	return c == ' ' || (c >= '\t' && c <= '\r');
+}
+
 /*
  * move the string pointer forward until a non-whitespace character or
  * EOL is reached
@@ -109,7 +113,7 @@ static void skip_whitespace(struct uci_context *ctx)
 {
 	struct uci_parse_context *pctx = ctx->pctx;
 
-	while (pctx_cur_char(pctx) && isspace(pctx_cur_char(pctx)))
+	while (pctx_cur_char(pctx) && uci_isspace(pctx_cur_char(pctx)))
 		pctx->pos += 1;
 }
 
@@ -226,7 +230,7 @@ static void parse_str(struct uci_context *ctx, size_t *target)
 			addc(ctx, target, &pctx->pos);
 			break;
 		}
-	} while (pctx_cur_char(pctx) && !isspace(pctx_cur_char(pctx)));
+	} while (pctx_cur_char(pctx) && !uci_isspace(pctx_cur_char(pctx)));
 done:
 
 	/*
