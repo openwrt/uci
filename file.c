@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <glob.h>
+#include <dirent.h>
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -862,55 +863,71 @@ static inline char *get_filename(char *path)
 	return p;
 }
 
+static int cmp_str(const void *a, const void *b)
+{
+	return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
 static char **uci_list_config_files(struct uci_context *ctx)
 {
+	DIR *d;
+	struct dirent *de;
 	char **configs;
-	glob_t globbuf;
-	int size, j, skipped;
-	size_t i;
+	size_t count = 0, strsz = 0;
+	size_t i = 0;
 	char *buf;
-	char *dir;
+	struct stat st;
+	char pathbuf[256];
 
-	dir = uci_malloc(ctx, strlen(ctx->confdir) + 1 + sizeof("/*"));
-	sprintf(dir, "%s/*", ctx->confdir);
-	if (glob(dir, GLOB_MARK, NULL, &globbuf) != 0) {
-		free(dir);
+	d = opendir(ctx->confdir);
+	if (!d)
 		UCI_THROW(ctx, UCI_ERR_NOTFOUND);
-	}
 
-	size = sizeof(char *) * (globbuf.gl_pathc + 1);
-	skipped = 0;
-	for(i = 0; i < globbuf.gl_pathc; i++) {
-		char *p;
-
-		p = get_filename(globbuf.gl_pathv[i]);
-		if (!p) {
-			skipped++;
+	while ((de = readdir(d)) != NULL) {
+		const char *name = de->d_name;
+		if (strchr(name, '.'))
 			continue;
+		if (!uci_validate_package(name))
+			continue;
+		if (de->d_type == DT_DIR)
+			continue;
+		if (de->d_type == DT_UNKNOWN) {
+			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
+			if (len > 0 && (size_t)len < sizeof(pathbuf) &&
+			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
+				continue;
 		}
-
-		size += strlen(p) + 1;
+		count++;
+		strsz += strlen(name) + 1;
 	}
 
-	configs = uci_malloc(ctx, size - skipped);
-	buf = (char *) &configs[globbuf.gl_pathc + 1 - skipped];
-	j = 0;
-	for(i = 0; i < globbuf.gl_pathc; i++) {
-		char *p;
+	configs = uci_malloc(ctx, sizeof(char *) * (count + 1) + strsz);
+	buf = (char *)&configs[count + 1];
 
-		p = get_filename(globbuf.gl_pathv[i]);
-		if (!p)
+	rewinddir(d);
+	while ((de = readdir(d)) != NULL && i < count) {
+		const char *name = de->d_name;
+		size_t len;
+		if (strchr(name, '.'))
 			continue;
-
-		if (!uci_validate_package(p))
+		if (!uci_validate_package(name))
 			continue;
-
-		configs[j++] = buf;
-		strcpy(buf, p);
-		buf += strlen(buf) + 1;
+		if (de->d_type == DT_DIR)
+			continue;
+		if (de->d_type == DT_UNKNOWN) {
+			int plen = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
+			if (plen > 0 && (size_t)plen < sizeof(pathbuf) &&
+			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
+				continue;
+		}
+		len = strlen(name) + 1;
+		configs[i++] = buf;
+		memcpy(buf, name, len);
+		buf += len;
 	}
-	free(dir);
-	globfree(&globbuf);
+	closedir(d);
+
+	qsort(configs, i, sizeof(char *), cmp_str);
 	return configs;
 }
 
