@@ -61,6 +61,8 @@ struct uci_type_list {
 	struct uci_type_list *next;
 };
 
+static struct uci_type_list type_pool[8];
+static int type_pool_used = 0;
 static struct uci_type_list *type_list = NULL;
 static char *typestr = NULL;
 static int typestr_len = 0;
@@ -75,8 +77,10 @@ uci_reset_typelist(void)
 	while (type_list != NULL) {
 			type = type_list;
 			type_list = type_list->next;
-			free(type);
+			if (type < type_pool || type >= type_pool + 8)
+				free(type);
 	}
+	type_pool_used = 0;
 	if (typestr) {
 		free(typestr);
 		typestr = NULL;
@@ -102,9 +106,14 @@ uci_lookup_section_ref(struct uci_section *s)
 		ti = ti->next;
 	}
 	if (!ti) {
-		ti = calloc(1, sizeof(struct uci_type_list));
-		if (!ti)
-			return NULL;
+		if (type_pool_used < 8) {
+			ti = &type_pool[type_pool_used++];
+			ti->idx = 0;
+		} else {
+			ti = calloc(1, sizeof(struct uci_type_list));
+			if (!ti)
+				return NULL;
+		}
 		ti->next = type_list;
 		type_list = ti;
 		ti->name = s->type;
