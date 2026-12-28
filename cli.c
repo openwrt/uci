@@ -532,7 +532,7 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 			cli_perror();
 			return 1;
 		}
-		ret = uci_reorder_section(ctx, ptr.s, strtoul(ptr.value, NULL, 10));
+		ret = uci_reorder_section(ctx, ptr.s, (int)strtol(ptr.value, NULL, 10));
 		break;
 	case CMD_DEL:
 		if (ptr.value) {
