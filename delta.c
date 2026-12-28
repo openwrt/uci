@@ -228,7 +228,7 @@ static void uci_parse_delta_line(struct uci_context *ctx, struct uci_package *p)
 		uci_expand_ptr(ctx, &ptr, true);
 		if (!ptr.s)
 			UCI_THROW(ctx, UCI_ERR_NOTFOUND);
-		UCI_INTERNAL(uci_reorder_section, ctx, ptr.s, strtoul(ptr.value, NULL, 10));
+		UCI_INTERNAL(uci_reorder_section, ctx, ptr.s, (int)strtol(ptr.value, NULL, 10));
 		break;
 	case UCI_CMD_RENAME:
 		UCI_INTERNAL(uci_rename, ctx, &ptr);
