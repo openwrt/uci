@@ -288,7 +288,6 @@ static void uci_show_package(struct uci_package *p)
 {
 	struct uci_element *e;
 
-	uci_reset_typelist();
 	uci_foreach_element( &p->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 		cur_section_ref = uci_lookup_section_ref(s);
