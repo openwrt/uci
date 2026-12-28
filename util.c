@@ -147,7 +147,7 @@ int uci_parse_ptr(struct uci_context *ctx, struct uci_ptr *ptr, char *str)
 		goto error;
 
 lastval:
-	if (ptr->package && !uci_validate_package(ptr->package))
+	if (!uci_validate_package(ptr->package))
 		goto error;
 	if (ptr->section && !uci_validate_name(ptr->section))
 		ptr->flags |= UCI_LOOKUP_EXTENDED;
