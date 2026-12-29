@@ -11,6 +11,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU Lesser General Public License for more details.
  */
+#pragma once
 #ifndef __UCI_BLOB_H
 #define __UCI_BLOB_H
 
