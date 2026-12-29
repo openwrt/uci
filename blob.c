@@ -13,9 +13,7 @@
  */
 #include <string.h>
 #include <stdlib.h>
-#include <stdio.h>
 
-#include <libubox/blobmsg.h>
 #include "uci.h"
 #include "uci_blob.h"
 
