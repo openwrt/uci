@@ -15,7 +15,8 @@
 #define __UCI_BLOB_H
 
 #include <libubox/blobmsg.h>
-#include "uci.h"
+
+struct uci_section;
 
 struct uci_blob_param_info {
 	enum blobmsg_type type;
