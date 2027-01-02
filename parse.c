@@ -92,16 +92,6 @@ static uint32_t hash_murmur2(uint32_t h, const void * key, int len)
 	return h;
 }
 
-static uint32_t uci_hash_list(uint32_t h, const struct uci_list *list)
-{
-	const struct uci_element *e;
-
-	uci_foreach_element(list, e) {
-		h = hash_murmur2(h, e->name, strlen(e->name) + 1);
-	}
-	return h;
-}
-
 uint32_t uci_hash_options(struct uci_option **tb, int n_opts)
 {
 	uint32_t h = 0xdeadc0de;
@@ -120,9 +110,14 @@ uint32_t uci_hash_options(struct uci_option **tb, int n_opts)
 		case UCI_TYPE_STRING:
 			h = hash_murmur2(h, o->v.string, strlen(o->v.string) + 1);
 			break;
-		case UCI_TYPE_LIST:
-			h = uci_hash_list(h, &o->v.list);
+		case UCI_TYPE_LIST: {
+			const struct uci_element *e;
+
+			uci_foreach_element(&o->v.list, e) {
+				h = hash_murmur2(h, e->name, strlen(e->name) + 1);
+			}
 			break;
+		}
 		}
 	}
 

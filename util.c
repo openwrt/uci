@@ -22,12 +22,10 @@
 #include <sys/file.h>
 #include <stdbool.h>
 #include <unistd.h>
-#include <ctype.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <libgen.h>
 
 #include "uci.h"
 #include "uci_internal.h"
@@ -68,15 +66,18 @@ __private char *uci_strdup(struct uci_context *ctx, const char *str)
  * for names, only alphanum and _ is allowed (shell compatibility)
  * for types, we allow more characters
  */
-__private bool uci_validate_str(const char *str, bool name, bool package)
+__private bool uci_validate_str_len(const char *str, size_t len, bool name, bool package)
 {
-	if (!*str)
+	size_t i;
+
+	if (!len)
 		return false;
 
-	for (; *str; str++) {
-		unsigned char c = *str;
+	for (i = 0; i < len; i++) {
+		unsigned char c = str[i];
 
-		if (isalnum(c) || c == '_')
+		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+		    (c >= 'a' && c <= 'z') || c == '_')
 			continue;
 
 		if (c == '-' && package)
@@ -86,6 +87,11 @@ __private bool uci_validate_str(const char *str, bool name, bool package)
 			return false;
 	}
 	return true;
+}
+
+__private bool uci_validate_str(const char *str, bool name, bool package)
+{
+	return uci_validate_str_len(str, strlen(str), name, package);
 }
 
 bool uci_validate_text(const char *str)
@@ -148,7 +154,7 @@ int uci_parse_ptr(struct uci_context *ctx, struct uci_ptr *ptr, char *str)
 		goto error;
 
 lastval:
-	if (ptr->package && !uci_validate_package(ptr->package))
+	if (!uci_validate_package(ptr->package))
 		goto error;
 	if (ptr->section && !uci_validate_name(ptr->section))
 		ptr->flags |= UCI_LOOKUP_EXTENDED;
@@ -189,16 +195,15 @@ __private FILE *uci_open_stream(struct uci_context *ctx, const char *filename, c
 	int fd, ret;
 	int flags = (write ? O_RDWR : O_RDONLY);
 	mode_t mode = UCI_FILEMODE;
-	char *name = NULL;
-	char *filename2 = NULL;
 
 	if (create) {
+		char *name;
+		char *filename2 = NULL;
+		const char *src = origfilename ? origfilename : filename;
+		const char *slash = strrchr(src, '/');
+
 		flags |= O_CREAT;
-		if (origfilename) {
-			name = basename((char *) origfilename);
-		} else {
-			name = basename((char *) filename);
-		}
+		name = (char *)(slash ? slash + 1 : src);
 		if ((asprintf(&filename2, "%s/%s", ctx->confdir, name) < 0) || !filename2) {
 			UCI_THROW(ctx, UCI_ERR_MEM);
 		} else {
@@ -222,10 +227,11 @@ __private FILE *uci_open_stream(struct uci_context *ctx, const char *filename, c
 	if ((ret < 0) && (errno != ENOSYS))
 		goto error_close;
 
-	ret = lseek(fd, 0, pos);
-
-	if (ret < 0)
-		goto error_unlock;
+	if (pos != SEEK_SET) {
+		ret = lseek(fd, 0, pos);
+		if (ret < 0)
+			goto error_unlock;
+	}
 
 	file = fdopen(fd, (write ? "w+" : "r"));
 	if (file)

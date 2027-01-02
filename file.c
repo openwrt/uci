@@ -24,8 +24,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <ctype.h>
-#include <glob.h>
+#include <dirent.h>
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -101,6 +100,11 @@ static bool parse_backslash(struct uci_context *ctx)
 	return true;
 }
 
+static inline bool uci_isspace(unsigned char c)
+{
+	return c == ' ' || (c >= '\t' && c <= '\r');
+}
+
 /*
  * move the string pointer forward until a non-whitespace character or
  * EOL is reached
@@ -109,7 +113,7 @@ static void skip_whitespace(struct uci_context *ctx)
 {
 	struct uci_parse_context *pctx = ctx->pctx;
 
-	while (pctx_cur_char(pctx) && isspace(pctx_cur_char(pctx)))
+	while (pctx_cur_char(pctx) && uci_isspace(pctx_cur_char(pctx)))
 		pctx->pos += 1;
 }
 
@@ -226,7 +230,7 @@ static void parse_str(struct uci_context *ctx, size_t *target)
 			addc(ctx, target, &pctx->pos);
 			break;
 		}
-	} while (pctx_cur_char(pctx) && !isspace(pctx_cur_char(pctx)));
+	} while (pctx_cur_char(pctx) && !uci_isspace(pctx_cur_char(pctx)));
 done:
 
 	/*
@@ -300,9 +304,6 @@ int uci_parse_argument(struct uci_context *ctx, FILE *stream, char **str, char *
 static int
 uci_fill_ptr(struct uci_context *ctx, struct uci_ptr *ptr, struct uci_element *e)
 {
-	UCI_ASSERT(ctx, ptr != NULL);
-	UCI_ASSERT(ctx, e != NULL);
-
 	memset(ptr, 0, sizeof(struct uci_ptr));
 	switch(e->type) {
 	case UCI_TYPE_OPTION:
@@ -441,7 +442,7 @@ static void uci_parse_config(struct uci_context *ctx)
 	type = pctx_str(pctx, ofs_type);
 	name = pctx_str(pctx, ofs_name);
 
-	if (!name || !name[0]) {
+	if (!name[0]) {
 		ctx->internal = !pctx->merge;
 		UCI_NESTED(uci_add_section, ctx, pctx->package, type, &pctx->section);
 	} else {
@@ -472,8 +473,8 @@ static void uci_parse_option(struct uci_context *ctx, bool list)
 	struct uci_element *e;
 	struct uci_ptr ptr;
 	int ofs_name, ofs_value;
-	char *name = NULL;
-	char *value = NULL;
+	char *name;
+	char *value;
 
 	if (!pctx->section)
 		uci_parse_error(ctx, "option/list command found before the first section");
@@ -513,9 +514,17 @@ static void uci_parse_line(struct uci_context *ctx, bool single)
 	/* Skip whitespace characters at the start of line */
 	skip_whitespace(ctx);
 	do {
-		word = strtok(pctx_cur_str(pctx), " \t");
-		if (!word)
+		char *p;
+		while (pctx_cur_char(pctx) == ' ' || pctx_cur_char(pctx) == '\t')
+			pctx->pos++;
+		word = pctx_cur_str(pctx);
+		if (!*word)
 			return;
+		p = word;
+		while (*p && *p != ' ' && *p != '\t')
+			p++;
+		if (*p)
+			*p = 0;
 
 		switch(word[0]) {
 			case 0:
@@ -596,7 +605,7 @@ static const char *uci_escape(struct uci_context *ctx, const char *str)
 			break;
 
 		memcpy(&ctx->buf[ofs], UCI_QUOTE_ESCAPE, sizeof(UCI_QUOTE_ESCAPE));
-		ofs += strlen(&ctx->buf[ofs]);
+		ofs += sizeof(UCI_QUOTE_ESCAPE) - 1;
 		str = end + 1;
 	}
 
@@ -613,33 +622,31 @@ static void uci_export_package(struct uci_package *p, FILE *stream, bool header)
 	struct uci_element *s, *o, *i;
 
 	if (header)
-		fprintf(stream, "package %s\n", uci_escape(ctx, p->e.name));
+		fprintf(stream, "package %s\n", p->e.name);
 	uci_foreach_element(&p->sections, s) {
 		struct uci_section *sec = uci_to_section(s);
 		fprintf(stream, "\nconfig %s", uci_escape(ctx, sec->type));
 		if (!sec->anonymous || (ctx->flags & UCI_FLAG_EXPORT_NAME))
 			fprintf(stream, " '%s'", uci_escape(ctx, sec->e.name));
-		fprintf(stream, "\n");
+		fputc('\n', stream);
 		uci_foreach_element(&sec->options, o) {
 			struct uci_option *opt = uci_to_option(o);
 			switch(opt->type) {
 			case UCI_TYPE_STRING:
-				fprintf(stream, "\toption %s", uci_escape(ctx, opt->e.name));
-				fprintf(stream, " '%s'\n", uci_escape(ctx, opt->v.string));
+				fprintf(stream, "\toption %s '%s'\n", opt->e.name, uci_escape(ctx, opt->v.string));
 				break;
 			case UCI_TYPE_LIST:
 				uci_foreach_element(&opt->v.list, i) {
-					fprintf(stream, "\tlist %s", uci_escape(ctx, opt->e.name));
-					fprintf(stream, " '%s'\n", uci_escape(ctx, i->name));
+					fprintf(stream, "\tlist %s '%s'\n", opt->e.name, uci_escape(ctx, i->name));
 				}
 				break;
 			default:
-				fprintf(stream, "\t# unknown type for option '%s'\n", uci_escape(ctx, opt->e.name));
+				fprintf(stream, "\t# unknown type for option '%s'\n", opt->e.name);
 				break;
 			}
 		}
 	}
-	fprintf(stream, "\n");
+	fputc('\n', stream);
 }
 
 int uci_export(struct uci_context *ctx, FILE *stream, struct uci_package *package, bool header)
@@ -655,6 +662,12 @@ int uci_export(struct uci_context *ctx, FILE *stream, struct uci_package *packag
 		uci_foreach_element(&ctx->root, e) {
 			uci_export_package(uci_to_package(e), stream, header);
 		}
+	}
+
+	if (ctx->buf) {
+		free(ctx->buf);
+		ctx->buf = NULL;
+		ctx->bufsz = 0;
 	}
 
 	return 0;
@@ -727,7 +740,9 @@ static char *uci_config_path(struct uci_context *ctx, const char *name, bool con
 	UCI_ASSERT(ctx, uci_validate_package(name));
 	if (!confdir)
 		return NULL;
-	filename = uci_malloc(ctx, strlen(name) + strlen(confdir) + 2);
+	filename = malloc(strlen(name) + strlen(confdir) + 2);
+	if (!filename)
+		UCI_THROW(ctx, UCI_ERR_MEM);
 	sprintf(filename, "%s/%s", confdir, name);
 
 	return filename;
@@ -739,7 +754,7 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 	FILE *f1, *f2 = NULL;
 	char *volatile name = NULL;
 	char *volatile path = NULL;
-	char *filename = NULL;
+	char *filename;
 	struct stat statbuf;
 	volatile bool do_rename = false;
 	const char *confdir;
@@ -751,7 +766,7 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 		UCI_THROW(ctx, UCI_ERR_INVAL);
 
 	confdir = p->uses_conf2 ? ctx->conf2dir : ctx->confdir;
-	sz = snprintf(NULL, 0, "%s/.%s.uci-XXXXXX", confdir, p->e.name);
+	sz = strlen(confdir) + strlen(p->e.name) + sizeof("/..uci-XXXXXX") - 1;
 	filename = alloca(sz + 1);
 	snprintf(filename, sz + 1, "%s/.%s.uci-XXXXXX", confdir, p->e.name);
 
@@ -796,10 +811,7 @@ static void uci_file_commit(struct uci_context *ctx, struct uci_package **packag
 	if ((flock(fd, LOCK_EX) < 0) && (errno != ENOSYS))
 		UCI_THROW(ctx, UCI_ERR_IO);
 
-	if (lseek(fd, 0, SEEK_SET) < 0)
-		UCI_THROW(ctx, UCI_ERR_IO);
-
-	f2 = fdopen(fd, "w+");
+	f2 = fdopen(fd, "w");
 	if (!f2)
 		UCI_THROW(ctx, UCI_ERR_IO);
 
@@ -830,79 +842,80 @@ done:
 }
 
 
-/*
- * This function returns the filename by returning the string
- * after the last '/' character. By checking for a non-'\0'
- * character afterwards, directories are ignored (glob marks
- * those with a trailing '/'
- * Filename with '.' are ignored and not parsed. Uci doesn't
- * permit config files with '.' in the name and cause parsing
- * problems.
- */
-static inline char *get_filename(char *path)
-{
-	char *p;
-
-	p = strrchr(path, '/');
-	p++;
-	if (!*p)
-		return NULL;
-
-	if (strrchr(p, '.'))
-		return NULL;
-
-	return p;
-}
-
 static char **uci_list_config_files(struct uci_context *ctx)
 {
+	DIR *d;
+	struct dirent *de;
 	char **configs;
-	glob_t globbuf;
-	int size, j, skipped;
-	size_t i;
+	size_t count = 0, strsz = 0, rem;
+	size_t i = 0;
 	char *buf;
-	char *dir;
+	struct stat st;
+	char pathbuf[256];
 
-	dir = uci_malloc(ctx, strlen(ctx->confdir) + 1 + sizeof("/*"));
-	sprintf(dir, "%s/*", ctx->confdir);
-	if (glob(dir, GLOB_MARK, NULL, &globbuf) != 0) {
-		free(dir);
+	d = opendir(ctx->confdir);
+	if (!d)
+		UCI_THROW(ctx, UCI_ERR_NOTFOUND);
+
+	while ((de = readdir(d)) != NULL) {
+		const char *name = de->d_name;
+		if (strchr(name, '.') || !uci_validate_package(name))
+			continue;
+		if (de->d_type == DT_DIR)
+			continue;
+		if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
+			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
+			if (len > 0 && (size_t)len < sizeof(pathbuf) &&
+			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
+				continue;
+		}
+		count++;
+		strsz += strlen(name) + 1;
+	}
+
+	if (!count) {
+		closedir(d);
 		UCI_THROW(ctx, UCI_ERR_NOTFOUND);
 	}
 
-	size = sizeof(char *) * (globbuf.gl_pathc + 1);
-	skipped = 0;
-	for(i = 0; i < globbuf.gl_pathc; i++) {
-		char *p;
+	configs = uci_malloc(ctx, sizeof(char *) * (count + 1) + strsz);
+	buf = (char *)&configs[count + 1];
+	rem = strsz;
 
-		p = get_filename(globbuf.gl_pathv[i]);
-		if (!p) {
-			skipped++;
+	rewinddir(d);
+	while ((de = readdir(d)) != NULL && i < count) {
+		const char *name = de->d_name;
+		size_t len;
+		if (strchr(name, '.') || !uci_validate_package(name))
 			continue;
+		if (de->d_type == DT_DIR)
+			continue;
+		if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
+			int plen = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
+			if (plen > 0 && (size_t)plen < sizeof(pathbuf) &&
+			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
+				continue;
 		}
-
-		size += strlen(p) + 1;
+		len = strlen(name) + 1;
+		if (len > rem)
+			break;
+		rem -= len;
+		configs[i++] = buf;
+		memcpy(buf, name, len);
+		buf += len;
 	}
+	configs[i] = NULL;
+	closedir(d);
 
-	configs = uci_malloc(ctx, size - skipped);
-	buf = (char *) &configs[globbuf.gl_pathc + 1 - skipped];
-	j = 0;
-	for(i = 0; i < globbuf.gl_pathc; i++) {
-		char *p;
-
-		p = get_filename(globbuf.gl_pathv[i]);
-		if (!p)
-			continue;
-
-		if (!uci_validate_package(p))
-			continue;
-
-		configs[j++] = buf;
-		strcpy(buf, p);
-		buf += strlen(buf) + 1;
+	for (size_t k = 1; k < i; k++) {
+		char *key = configs[k];
+		size_t m = k;
+		while (m > 0 && strcmp(configs[m - 1], key) > 0) {
+			configs[m] = configs[m - 1];
+			m--;
+		}
+		configs[m] = key;
 	}
-	free(dir);
-	globfree(&globbuf);
 	return configs;
 }
 
@@ -931,13 +944,25 @@ static struct uci_package *uci_file_load(struct uci_context *ctx,
 		break;
 	default:
 		/* config in /etc/config */
-		conf2 = true;
-		filename = uci_config_path(ctx, name, conf2);
-		if (!filename || stat(filename, &st) != 0) {
-			conf2 = false;
-			free(filename);
-			filename = uci_config_path(ctx, name, conf2);
+		conf2 = false;
+		if (ctx->conf2dir && uci_validate_package(name)) {
+			char pathbuf[256];
+			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->conf2dir, name);
+			if (len > 0 && (size_t)len < sizeof(pathbuf)) {
+				if (stat(pathbuf, &st) == 0) {
+					conf2 = true;
+					filename = uci_strdup(ctx, pathbuf);
+				}
+			} else {
+				filename = uci_config_path(ctx, name, true);
+				if (filename && stat(filename, &st) == 0)
+					conf2 = true;
+				else
+					free(filename);
+			}
 		}
+		if (!conf2)
+			filename = uci_config_path(ctx, name, false);
 		confdir = true;
 		break;
 	}

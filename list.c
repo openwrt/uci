@@ -30,6 +30,47 @@ static bool uci_list_set_pos(struct uci_list *head, struct uci_list *ptr, int po
 	return (old_head != new_head);
 }
 
+static bool
+uci_element_name_is_inline(struct uci_element *e)
+{
+	if (!e->name)
+		return false;
+
+	switch (e->type) {
+	case UCI_TYPE_PACKAGE:
+		return e->name == uci_dataptr(uci_to_package(e));
+	case UCI_TYPE_PATH:
+		return false;
+	case UCI_TYPE_ITEM:
+		return e->name == uci_dataptr(e);
+	case UCI_TYPE_OPTION: {
+		struct uci_option *o = uci_to_option(e);
+		if (o->type == UCI_TYPE_LIST)
+			return e->name == uci_dataptr(o);
+		if (o->type == UCI_TYPE_STRING && o->v.string == uci_dataptr(o))
+			return e->name == o->v.string + strlen(o->v.string) + 1;
+		return false;
+	}
+	case UCI_TYPE_SECTION: {
+		struct uci_section *s = uci_to_section(e);
+		if (s->type == uci_dataptr(s))
+			return e->name == s->type + strlen(s->type) + 1;
+		return false;
+	}
+	case UCI_TYPE_DELTA: {
+		struct uci_delta *h = uci_to_delta(e);
+		if (h->section == uci_dataptr(h)) {
+			const char *end = h->value ? h->value + strlen(h->value) + 1
+						   : h->section + strlen(h->section) + 1;
+			return e->name == end;
+		}
+		return false;
+	}
+	default:
+		return false;
+	}
+}
+
 /*
  * uci_alloc_generic allocates a new uci_element with payload
  * payload is appended to the struct to save memory and reduce fragmentation
@@ -38,32 +79,34 @@ __private struct uci_element *
 uci_alloc_generic(struct uci_context *ctx, int type, const char *name, int size)
 {
 	struct uci_element *e;
-	int datalen = size;
+	bool inline_name = name && type != UCI_TYPE_PATH;
+	int namelen = inline_name ? strlen(name) + 1 : 0;
 	void *ptr;
 
-	ptr = uci_malloc(ctx, datalen);
+	ptr = uci_malloc(ctx, size + namelen);
 	e = (struct uci_element *) ptr;
 	e->type = type;
-	if (name) {
+	if (inline_name) {
+		e->name = (char *)ptr + size;
+		memcpy(e->name, name, namelen);
+	} else if (name) {
 		UCI_TRAP_SAVE(ctx, error);
 		e->name = uci_strdup(ctx, name);
 		UCI_TRAP_RESTORE(ctx);
 	}
 	uci_list_init(&e->list);
-	goto done;
+	return e;
 
 error:
 	free(ptr);
 	UCI_THROW(ctx, ctx->err);
-
-done:
-	return e;
 }
 
 __private void
 uci_free_element(struct uci_element *e)
 {
-	free(e->name);
+	if (!uci_element_name_is_inline(e))
+		free(e->name);
 	if (!uci_list_empty(&e->list))
 		uci_list_del(&e->list);
 	free(e);
@@ -93,8 +136,7 @@ uci_free_option(struct uci_option *o)
 
 	switch(o->type) {
 	case UCI_TYPE_STRING:
-		if ((o->v.string != uci_dataptr(o)) &&
-			(o->v.string != NULL))
+		if (o->v.string != uci_dataptr(o))
 			free(o->v.string);
 		break;
 	case UCI_TYPE_LIST:
@@ -127,15 +169,12 @@ uci_alloc_list(struct uci_section *s, const char *name, struct uci_list *after)
 /* Based on an efficient hash function published by D. J. Bernstein */
 static unsigned int djbhash(unsigned int hash, char *str)
 {
-	int len = strlen(str);
-	int i;
-
 	/* initial value */
 	if (hash == ~0U)
 		hash = 5381;
 
-	for(i = 0; i < len; i++) {
-		hash = ((hash << 5) + hash) + str[i];
+	while (*str) {
+		hash = ((hash << 5) + hash) + (unsigned char)*str++;
 	}
 	return (hash & 0x7FFFFFFF);
 }
@@ -146,9 +185,6 @@ static void uci_fixup_section(struct uci_context *ctx, struct uci_section *s)
 	unsigned int hash = ~0U;
 	struct uci_element *e;
 	char buf[16];
-
-	if (!s || s->e.name)
-		return;
 
 	/*
 	 * Generate a name for unnamed sections. This is used as reference
@@ -225,8 +261,7 @@ uci_free_section(struct uci_section *s)
 	uci_foreach_element_safe(&s->options, tmp, o) {
 		uci_free_option(uci_to_option(o));
 	}
-	if ((s->type != uci_dataptr(s)) &&
-		(s->type != NULL))
+	if (s->type != uci_dataptr(s))
 		free(s->type);
 	uci_free_element(&s->e);
 }
@@ -298,40 +333,39 @@ uci_lookup_list(struct uci_list *list, const char *name)
 static struct uci_element *
 uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 {
-	char *idxstr, *t, *section, *name;
+	const char *idxstr, *t, *section, *name;
 	struct uci_element *e = NULL;
 	struct uci_section *s;
+	size_t namelen = 0;
+	char *endptr = NULL;
 	int idx, c;
 
-	section = uci_strdup(ctx, ptr->section);
-	name = idxstr = section + 1;
-
+	section = ptr->section;
 	if (section[0] != '@')
 		goto error;
 
+	name = section + 1;
+
 	/* parse the section index part */
-	idxstr = strchr(idxstr, '[');
+	idxstr = strchr(name, '[');
 	if (!idxstr)
 		goto error;
-	*idxstr = 0;
+	namelen = idxstr - name;
 	idxstr++;
 
 	t = strchr(idxstr, ']');
-	if (!t)
-		goto error;
-	if (t[1] != 0)
-		goto error;
-	*t = 0;
-
-	t = NULL;
-	idx = strtol(idxstr, &t, 10);
-	if (t && *t)
+	if (!t || t[1] != 0)
 		goto error;
 
-	if (!*name)
+	idx = strtol(idxstr, &endptr, 10);
+	if (endptr != t)
+		goto error;
+
+	if (namelen == 0) {
 		name = NULL;
-	else if (!uci_validate_type(name))
+	} else if (!uci_validate_str_len(name, namelen, false, false)) {
 		goto error;
+	}
 
 	/* if the given index is negative, it specifies the section number from
 	 * the end of the list */
@@ -339,7 +373,7 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 		c = 0;
 		uci_foreach_element(&ptr->p->sections, e) {
 			s = uci_to_section(e);
-			if (name && (strcmp(s->type, name) != 0))
+			if (name && (strncmp(s->type, name, namelen) != 0 || s->type[namelen] != '\0'))
 				continue;
 
 			c++;
@@ -350,7 +384,7 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 	c = 0;
 	uci_foreach_element(&ptr->p->sections, e) {
 		s = uci_to_section(e);
-		if (name && (strcmp(s->type, name) != 0))
+		if (name && (strncmp(s->type, name, namelen) != 0 || s->type[namelen] != '\0'))
 			continue;
 
 		if (idx == c)
@@ -361,11 +395,9 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 	goto done;
 
 error:
-	free(section);
 	memset(ptr, 0, sizeof(struct uci_ptr));
 	UCI_THROW(ctx, UCI_ERR_INVAL);
 done:
-	free(section);
 	if (e)
 		ptr->section = e->name;
 	return e;
@@ -466,7 +498,7 @@ uci_expand_ptr(struct uci_context *ctx, struct uci_ptr *ptr, bool complete)
 	UCI_ASSERT(ctx, ptr->p != NULL);
 
 	/* fill in missing string info */
-	if (ptr->p && !ptr->package)
+	if (!ptr->package)
 		ptr->package = ptr->p->e.name;
 	if (ptr->s && !ptr->section)
 		ptr->section = ptr->s->e.name;
@@ -503,7 +535,8 @@ int uci_rename(struct uci_context *ctx, struct uci_ptr *ptr)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_RENAME, ptr->section, ptr->option, ptr->value);
 
 	n = uci_strdup(ctx, ptr->value);
-	free(e->name);
+	if (!uci_element_name_is_inline(e))
+		free(e->name);
 	e->name = n;
 
 	if (e->type == UCI_TYPE_SECTION)
@@ -517,7 +550,7 @@ int uci_reorder_section(struct uci_context *ctx, struct uci_section *s, int pos)
 	struct uci_package *p = s->package;
 	bool internal = ctx && ctx->internal;
 	bool changed = false;
-	char order[32];
+	char order[16];
 
 	UCI_HANDLE_ERR(ctx);
 
@@ -538,8 +571,7 @@ int uci_add_section(struct uci_context *ctx, struct uci_package *p, const char *
 	UCI_HANDLE_ERR(ctx);
 	UCI_ASSERT(ctx, p != NULL);
 	s = uci_alloc_section(p, type, NULL, NULL);
-	if (s && s->anonymous)
-		uci_fixup_section(ctx, s);
+	uci_fixup_section(ctx, s);
 	*res = s;
 	if (!internal && p->has_delta)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_ADD, s->e.name, NULL, type);
@@ -563,14 +595,16 @@ int uci_delete(struct uci_context *ctx, struct uci_ptr *ptr)
 	UCI_ASSERT(ctx, ptr->s);
 
 	if (ptr->o && ptr->o->type == UCI_TYPE_LIST && ptr->value && *ptr->value) {
-		if (!sscanf(ptr->value, "%d", &index))
+		char *end;
+		index = strtol(ptr->value, &end, 10);
+		if (end == ptr->value)
 			return 1;
 
 		uci_foreach_element_safe(&ptr->o->v.list, tmp, e2) {
 			if (index == 0) {
 				if (!internal && p->has_delta)
 					uci_add_delta(ctx, &p->delta, UCI_CMD_REMOVE, ptr->section, ptr->option, ptr->value);
-				uci_free_option(uci_to_option(e2));
+				uci_free_element(e2);
 				return 0;
 			}
 			index--;
@@ -609,7 +643,7 @@ int uci_add_list(struct uci_context *ctx, struct uci_ptr *ptr)
 	}
 
 	/* create new item */
-	e1 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, ptr->value, sizeof(struct uci_option));
+	e1 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, ptr->value, sizeof(struct uci_element));
 
 	if (!ptr->o) {
 		/* create new list */
@@ -620,7 +654,7 @@ int uci_add_list(struct uci_context *ctx, struct uci_ptr *ptr)
 		/* create new list and add old string value as item to list */
 		struct uci_option *old = ptr->o;
 		UCI_TRAP_SAVE(ctx, error);
-		e2 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, old->v.string, sizeof(struct uci_option));
+		e2 = uci_alloc_generic(ctx, UCI_TYPE_ITEM, old->v.string, sizeof(struct uci_element));
 		ptr->o = uci_alloc_list(ptr->s, ptr->option, &old->e.list);
 		UCI_TRAP_RESTORE(ctx);
 		uci_list_add(&ptr->o->v.list, &e2->list);
@@ -659,10 +693,7 @@ int uci_del_list(struct uci_context *ctx, struct uci_ptr *ptr)
 	UCI_ASSERT(ctx, ptr->s);
 	UCI_ASSERT(ctx, ptr->value);
 
-	if (!(ptr->o && ptr->option))
-		return 0;
-
-	if ((ptr->o->type != UCI_TYPE_LIST))
+	if (!ptr->o || !ptr->option || ptr->o->type != UCI_TYPE_LIST)
 		return 0;
 
 	p = ptr->p;
@@ -670,8 +701,8 @@ int uci_del_list(struct uci_context *ctx, struct uci_ptr *ptr)
 		uci_add_delta(ctx, &p->delta, UCI_CMD_LIST_DEL, ptr->section, ptr->option, ptr->value);
 
 	uci_foreach_element_safe(&ptr->o->v.list, tmp, e) {
-		if (!strcmp(ptr->value, uci_to_option(e)->e.name)) {
-			uci_free_option(uci_to_option(e));
+		if (!strcmp(ptr->value, e->name)) {
+			uci_free_element(e);
 		}
 	}
 

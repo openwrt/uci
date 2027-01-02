@@ -61,8 +61,11 @@ struct uci_type_list {
 	struct uci_type_list *next;
 };
 
+static struct uci_type_list type_pool[8];
+static int type_pool_used = 0;
 static struct uci_type_list *type_list = NULL;
 static char *typestr = NULL;
+static int typestr_len = 0;
 static const char *cur_section_ref = NULL;
 
 static int uci_cmd(int argc, char **argv);
@@ -74,11 +77,14 @@ uci_reset_typelist(void)
 	while (type_list != NULL) {
 			type = type_list;
 			type_list = type_list->next;
-			free(type);
+			if (type < type_pool || type >= type_pool + 8)
+				free(type);
 	}
+	type_pool_used = 0;
 	if (typestr) {
 		free(typestr);
 		typestr = NULL;
+		typestr_len = 0;
 	}
 	cur_section_ref = NULL;
 }
@@ -100,9 +106,14 @@ uci_lookup_section_ref(struct uci_section *s)
 		ti = ti->next;
 	}
 	if (!ti) {
-		ti = calloc(1, sizeof(struct uci_type_list));
-		if (!ti)
-			return NULL;
+		if (type_pool_used < 8) {
+			ti = &type_pool[type_pool_used++];
+			ti->idx = 0;
+		} else {
+			ti = calloc(1, sizeof(struct uci_type_list));
+			if (!ti)
+				return NULL;
+		}
 		ti->next = type_list;
 		type_list = ti;
 		ti->name = s->type;
@@ -110,22 +121,19 @@ uci_lookup_section_ref(struct uci_section *s)
 
 	if (s->anonymous) {
 		maxlen = strlen(s->type) + 1 + 2 + 10;
-		if (!typestr) {
-			typestr = malloc(maxlen);
-			if (!typestr)
-				return NULL;
-		} else {
+		if (maxlen > typestr_len) {
 			void *p = realloc(typestr, maxlen);
 			if (!p) {
 				free(typestr);
+				typestr = NULL;
+				typestr_len = 0;
 				return NULL;
 			}
-
 			typestr = p;
+			typestr_len = maxlen;
 		}
 
-		if (typestr)
-			sprintf(typestr, "@%s[%d]", ti->name, ti->idx);
+		sprintf(typestr, "@%s[%d]", ti->name, ti->idx);
 
 		ret = typestr;
 	} else {
@@ -201,45 +209,54 @@ static void cli_error(const char *fmt, ...)
 
 static void uci_print_value(FILE *f, const char *v)
 {
-	fprintf(f, "'");
+	fputc('\'', f);
 	while (*v) {
 		if (*v != '\'')
 			fputc(*v, f);
 		else
-			fprintf(f, "'\\''");
+			fputs("'\\''", f);
 		v++;
 	}
-	fprintf(f, "'");
+	fputc('\'', f);
 }
 
 static void uci_show_value(struct uci_option *o, bool quote)
 {
 	struct uci_element *e;
 	bool sep = false;
-	char *space;
 
 	switch(o->type) {
 	case UCI_TYPE_STRING:
-		if (quote)
+		if (quote) {
 			uci_print_value(stdout, o->v.string);
-		else
-			printf("%s", o->v.string);
-		printf("\n");
+			putchar('\n');
+		} else {
+			puts(o->v.string);
+		}
 		break;
 	case UCI_TYPE_LIST:
 		uci_foreach_element(&o->v.list, e) {
-			printf("%s", (sep ? delimiter : ""));
-			space = strpbrk(e->name, " \t\r\n");
-			if (!space && !quote)
-				printf("%s", e->name);
+			const char *p;
+			bool has_space = false;
+
+			if (sep)
+				fputs(delimiter, stdout);
+			for (p = e->name; *p; p++) {
+				if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+					has_space = true;
+					break;
+				}
+			}
+			if (!has_space && !quote)
+				fputs(e->name, stdout);
 			else
 				uci_print_value(stdout, e->name);
 			sep = true;
 		}
-		printf("\n");
+		putchar('\n');
 		break;
 	default:
-		printf("<unknown>\n");
+		puts("<unknown>");
 		break;
 	}
 }
@@ -271,7 +288,6 @@ static void uci_show_package(struct uci_package *p)
 {
 	struct uci_element *e;
 
-	uci_reset_typelist();
 	uci_foreach_element( &p->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 		cur_section_ref = uci_lookup_section_ref(s);
@@ -286,8 +302,8 @@ static void uci_show_changes(struct uci_package *p)
 
 	uci_foreach_element(&p->saved_delta, e) {
 		struct uci_delta *h = uci_to_delta(e);
-		char *prefix = "";
-		char *op = "=";
+		const char *prefix = "";
+		const char *op = "=";
 
 		switch(h->cmd) {
 		case UCI_CMD_REMOVE:
@@ -306,10 +322,10 @@ static void uci_show_changes(struct uci_package *p)
 		if (e->name)
 			printf(".%s", e->name);
 		if (h->cmd != UCI_CMD_REMOVE) {
-			printf("%s", op);
+			fputs(op, stdout);
 			uci_print_value(stdout, h->value);
 		}
-		printf("\n");
+		putchar('\n');
 	}
 }
 
@@ -461,7 +477,7 @@ done:
 	if (ret != UCI_OK)
 		cli_perror();
 	else if (s)
-		fprintf(stdout, "%s\n", s->e.name);
+		puts(s->e.name);
 
 	return ret;
 }
@@ -470,14 +486,13 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 {
 	struct uci_ptr ptr;
 	int ret = UCI_OK;
-	int dummy;
 
 	if (argc != 2)
 		return 255;
 
 	if (uci_lookup_ptr(ctx, &ptr, argv[1], true) != UCI_OK) {
 		if ((flags & CLI_FLAG_BATCH) && cmd == CMD_GET)
-			printf("\n");
+			putchar('\n');
 
 		cli_perror();
 		return 1;
@@ -492,7 +507,7 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 	case CMD_GET:
 		if (!(ptr.flags & UCI_LOOKUP_COMPLETE)) {
 			if (flags & CLI_FLAG_BATCH)
-				printf("\n");
+				putchar('\n');
 
 			ctx->err = UCI_ERR_NOTFOUND;
 			cli_perror();
@@ -501,7 +516,7 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 		if (ptr.o)
 			uci_show_value(ptr.o, false);
 		else if (ptr.s)
-			printf("%s\n", ptr.s->type);
+			puts(ptr.s->type);
 		break;
 	case CMD_RENAME:
 		ret = uci_rename(ctx, &ptr);
@@ -524,11 +539,15 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 			cli_perror();
 			return 1;
 		}
-		ret = uci_reorder_section(ctx, ptr.s, strtoul(ptr.value, NULL, 10));
+		ret = uci_reorder_section(ctx, ptr.s, (int)strtol(ptr.value, NULL, 10));
 		break;
 	case CMD_DEL:
-		if (ptr.value && !sscanf(ptr.value, "%d", &dummy))
-			return 1;
+		if (ptr.value) {
+			char *end;
+			strtol(ptr.value, &end, 10);
+			if (*ptr.value && end == ptr.value)
+				return 1;
+		}
 		ret = uci_delete(ctx, &ptr);
 		break;
 	}
@@ -561,7 +580,6 @@ static int uci_batch_cmd(void)
 			cli_error("Too many arguments\n");
 			return 1;
 		}
-		argv[i] = NULL;
 		if (uci_parse_argument(ctx, input, &str, &argv[i]) != UCI_OK) {
 			cli_perror();
 			i = 0;
@@ -578,8 +596,10 @@ static int uci_batch_cmd(void)
 	argv[i] = NULL;
 
 	if (i > 0) {
-		if (!strcasecmp(argv[0], "exit"))
+		if (!strcasecmp(argv[0], "exit")) {
+			free(argv[0]);
 			return 254;
+		}
 		ret = uci_cmd(i, argv);
 	} else
 		return 0;
@@ -617,44 +637,40 @@ static int uci_batch(void)
 
 static int uci_cmd(int argc, char **argv)
 {
-	int cmd = 0;
+	static const struct {
+		const char *name;
+		unsigned char cmd;
+	} cmds[] = {
+		{ "show", CMD_SHOW },
+		{ "changes", CMD_CHANGES },
+		{ "export", CMD_EXPORT },
+		{ "commit", CMD_COMMIT },
+		{ "get", CMD_GET },
+		{ "set", CMD_SET },
+		{ "ren", CMD_RENAME },
+		{ "rename", CMD_RENAME },
+		{ "revert", CMD_REVERT },
+		{ "reorder", CMD_REORDER },
+		{ "del", CMD_DEL },
+		{ "delete", CMD_DEL },
+		{ "import", CMD_IMPORT },
+		{ "help", CMD_HELP },
+		{ "add", CMD_ADD },
+		{ "add_list", CMD_ADD_LIST },
+		{ "del_list", CMD_DEL_LIST },
+	};
+	int cmd = -1;
+	size_t i;
 
-	if (!strcasecmp(argv[0], "batch") && !(flags & CLI_FLAG_BATCH))
+	if (!(flags & CLI_FLAG_BATCH) && !strcasecmp(argv[0], "batch"))
 		return uci_batch();
-	else if (!strcasecmp(argv[0], "show"))
-		cmd = CMD_SHOW;
-	else if (!strcasecmp(argv[0], "changes"))
-		cmd = CMD_CHANGES;
-	else if (!strcasecmp(argv[0], "export"))
-		cmd = CMD_EXPORT;
-	else if (!strcasecmp(argv[0], "commit"))
-		cmd = CMD_COMMIT;
-	else if (!strcasecmp(argv[0], "get"))
-		cmd = CMD_GET;
-	else if (!strcasecmp(argv[0], "set"))
-		cmd = CMD_SET;
-	else if (!strcasecmp(argv[0], "ren") ||
-	         !strcasecmp(argv[0], "rename"))
-		cmd = CMD_RENAME;
-	else if (!strcasecmp(argv[0], "revert"))
-		cmd = CMD_REVERT;
-	else if (!strcasecmp(argv[0], "reorder"))
-		cmd = CMD_REORDER;
-	else if (!strcasecmp(argv[0], "del") ||
-	         !strcasecmp(argv[0], "delete"))
-		cmd = CMD_DEL;
-	else if (!strcasecmp(argv[0], "import"))
-		cmd = CMD_IMPORT;
-	else if (!strcasecmp(argv[0], "help"))
-		cmd = CMD_HELP;
-	else if (!strcasecmp(argv[0], "add"))
-		cmd = CMD_ADD;
-	else if (!strcasecmp(argv[0], "add_list"))
-		cmd = CMD_ADD_LIST;
-	else if (!strcasecmp(argv[0], "del_list"))
-		cmd = CMD_DEL_LIST;
-	else
-		cmd = -1;
+
+	for (i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
+		if (!strcasecmp(argv[0], cmds[i].name)) {
+			cmd = cmds[i].cmd;
+			break;
+		}
+	}
 
 	switch(cmd) {
 		case CMD_ADD_LIST:

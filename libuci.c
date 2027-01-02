@@ -22,8 +22,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <dlfcn.h>
-#include <glob.h>
 #include "uci.h"
 
 static const char *uci_errstr[] = {
@@ -75,6 +73,8 @@ void uci_free_context(struct uci_context *ctx)
 
 	if (ctx->confdir != uci_confdir)
 		free(ctx->confdir);
+	if (ctx->conf2dir != uci_conf2dir)
+		free(ctx->conf2dir);
 	if (ctx->savedir != uci_savedir)
 		free(ctx->savedir);
 
@@ -157,7 +157,7 @@ uci_perror(struct uci_context *ctx, const char *str)
 void
 uci_get_errorstr(struct uci_context *ctx, char **dest, const char *prefix)
 {
-	static char error_info[128] = { 0 };
+	char error_info[128];
 	int err;
 
 	error_info[0] = '\0';
@@ -173,8 +173,7 @@ uci_get_errorstr(struct uci_context *ctx, char **dest, const char *prefix)
 	}
 
 	if (!dest) {
-		strcat(error_info, "\n");
-		fprintf(stderr, "%s%s%s%s%s%s",
+		fprintf(stderr, "%s%s%s%s%s%s\n",
 			(prefix ? prefix : ""), (prefix ? ": " : ""),
 			(ctx && ctx->func ? ctx->func : ""), (ctx && ctx->func ? ": " : ""),
 			uci_errstr[err],

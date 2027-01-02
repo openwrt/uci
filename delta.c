@@ -58,8 +58,7 @@ uci_free_delta(struct uci_delta *h)
 {
 	if (!h)
 		return;
-	if ((h->section != NULL) &&
-		(h->section != uci_dataptr(h))) {
+	if (h->section != uci_dataptr(h)) {
 		free(h->section);
 		free(h->value);
 	}
@@ -188,17 +187,14 @@ static inline int uci_parse_delta_tuple(struct uci_context *ctx, struct uci_ptr 
 
 	switch(c) {
 	case UCI_CMD_REORDER:
-		if (!ptr->value || ptr->option)
+		if (ptr->option)
 			goto error;
 		break;
 	case UCI_CMD_RENAME:
-		if (!ptr->value || !uci_validate_name(ptr->value))
+		if (!uci_validate_name(ptr->value))
 			goto error;
 		break;
 	case UCI_CMD_LIST_ADD:
-		if (!ptr->option)
-			goto error;
-		/* fall through */
 	case UCI_CMD_LIST_DEL:
 		if (!ptr->option)
 			goto error;
@@ -228,7 +224,7 @@ static void uci_parse_delta_line(struct uci_context *ctx, struct uci_package *p)
 		uci_expand_ptr(ctx, &ptr, true);
 		if (!ptr.s)
 			UCI_THROW(ctx, UCI_ERR_NOTFOUND);
-		UCI_INTERNAL(uci_reorder_section, ctx, ptr.s, strtoul(ptr.value, NULL, 10));
+		UCI_INTERNAL(uci_reorder_section, ctx, ptr.s, (int)strtol(ptr.value, NULL, 10));
 		break;
 	case UCI_CMD_RENAME:
 		UCI_INTERNAL(uci_rename, ctx, &ptr);
@@ -267,8 +263,8 @@ static int uci_parse_delta(struct uci_context *ctx, FILE *stream, struct uci_pac
 	/* make sure no memory from previous parse attempts is leaked */
 	uci_cleanup(ctx);
 
-	pctx = (struct uci_parse_context *) uci_malloc(ctx, sizeof(struct uci_parse_context));
-	ctx->pctx = pctx;
+	uci_alloc_parse_context(ctx);
+	pctx = ctx->pctx;
 	pctx->file = stream;
 
 	while (!feof(pctx->file)) {
@@ -391,7 +387,7 @@ static void uci_filter_delta(struct uci_context *ctx, const char *name, const ch
 				match = false;
 		}
 
-		if (!match && ptr.section) {
+		if (!match) {
 			uci_add_delta(ctx, &list, c,
 				ptr.section, ptr.option, ptr.value);
 		}
@@ -419,9 +415,13 @@ done:
 
 int uci_revert(struct uci_context *ctx, struct uci_ptr *ptr)
 {
+	char pkg_buf[64], sec_buf[64], opt_buf[64];
 	char *volatile package = NULL;
 	char *volatile section = NULL;
 	char *volatile option = NULL;
+	const char *pkg_name;
+	const char *volatile sec_name = NULL;
+	const char *volatile opt_name = NULL;
 
 	UCI_HANDLE_ERR(ctx);
 	uci_expand_ptr(ctx, ptr, false);
@@ -439,16 +439,36 @@ int uci_revert(struct uci_context *ctx, struct uci_ptr *ptr)
 
 	/* NB: need to clone package, section and option names,
 	 * as they may get freed on uci_free_package() */
-	package = uci_strdup(ctx, ptr->p->e.name);
-	if (ptr->section)
-		section = uci_strdup(ctx, ptr->section);
-	if (ptr->option)
-		option = uci_strdup(ctx, ptr->option);
+	if (strlen(ptr->p->e.name) < sizeof(pkg_buf)) {
+		strcpy(pkg_buf, ptr->p->e.name);
+		pkg_name = pkg_buf;
+	} else {
+		package = uci_strdup(ctx, ptr->p->e.name);
+		pkg_name = package;
+	}
+	if (ptr->section) {
+		if (strlen(ptr->section) < sizeof(sec_buf)) {
+			strcpy(sec_buf, ptr->section);
+			sec_name = sec_buf;
+		} else {
+			section = uci_strdup(ctx, ptr->section);
+			sec_name = section;
+		}
+	}
+	if (ptr->option) {
+		if (strlen(ptr->option) < sizeof(opt_buf)) {
+			strcpy(opt_buf, ptr->option);
+			opt_name = opt_buf;
+		} else {
+			option = uci_strdup(ctx, ptr->option);
+			opt_name = option;
+		}
+	}
 
 	uci_free_package(&ptr->p);
-	uci_filter_delta(ctx, package, section, option);
+	uci_filter_delta(ctx, pkg_name, sec_name, opt_name);
 
-	UCI_INTERNAL(uci_load, ctx, package, &ptr->p);
+	UCI_INTERNAL(uci_load, ctx, pkg_name, &ptr->p);
 	UCI_TRAP_RESTORE(ctx);
 	ctx->err = 0;
 
