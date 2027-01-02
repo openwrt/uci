@@ -12,7 +12,6 @@
  * GNU Lesser General Public License for more details.
  */
 
-#pragma once
 #ifndef __LIBUCI_H
 #define __LIBUCI_H
 

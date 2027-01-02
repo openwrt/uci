@@ -12,7 +12,6 @@
  * GNU Lesser General Public License for more details.
  */
 
-#pragma once
 #ifndef __UCI_INTERNAL_H
 #define __UCI_INTERNAL_H
 

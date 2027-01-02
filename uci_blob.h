@@ -11,13 +11,11 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU Lesser General Public License for more details.
  */
-#pragma once
 #ifndef __UCI_BLOB_H
 #define __UCI_BLOB_H
 
 #include <libubox/blobmsg.h>
-
-struct uci_section;
+#include "uci.h"
 
 struct uci_blob_param_info {
 	enum blobmsg_type type;

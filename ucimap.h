@@ -16,7 +16,6 @@
  * This file contains ucimap, an API for mapping UCI to C data structures
  */
 
-#pragma once
 #ifndef __UCIMAP_H
 #define __UCIMAP_H
 
