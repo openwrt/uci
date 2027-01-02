@@ -545,7 +545,7 @@ static int uci_do_section_cmd(int cmd, int argc, char **argv)
 		if (ptr.value) {
 			char *end;
 			strtol(ptr.value, &end, 10);
-			if (end == ptr.value)
+			if (*ptr.value && end == ptr.value)
 				return 1;
 		}
 		ret = uci_delete(ctx, &ptr);

@@ -40,6 +40,7 @@ uci_element_name_is_inline(struct uci_element *e)
 	case UCI_TYPE_PACKAGE:
 		return e->name == uci_dataptr(uci_to_package(e));
 	case UCI_TYPE_PATH:
+		return false;
 	case UCI_TYPE_ITEM:
 		return e->name == uci_dataptr(e);
 	case UCI_TYPE_OPTION: {
@@ -78,19 +79,27 @@ __private struct uci_element *
 uci_alloc_generic(struct uci_context *ctx, int type, const char *name, int size)
 {
 	struct uci_element *e;
-	int namelen = name ? strlen(name) + 1 : 0;
+	bool inline_name = name && type != UCI_TYPE_PATH;
+	int namelen = inline_name ? strlen(name) + 1 : 0;
 	void *ptr;
 
 	ptr = uci_malloc(ctx, size + namelen);
 	e = (struct uci_element *) ptr;
 	e->type = type;
-	if (name) {
+	if (inline_name) {
 		e->name = (char *)ptr + size;
 		memcpy(e->name, name, namelen);
+	} else if (name) {
+		UCI_TRAP_SAVE(ctx, error);
+		e->name = uci_strdup(ctx, name);
+		UCI_TRAP_RESTORE(ctx);
 	}
 	uci_list_init(&e->list);
-
 	return e;
+
+error:
+	free(ptr);
+	UCI_THROW(ctx, ctx->err);
 }
 
 __private void
@@ -354,16 +363,8 @@ uci_lookup_ext_section(struct uci_context *ctx, struct uci_ptr *ptr)
 
 	if (namelen == 0) {
 		name = NULL;
-	} else {
-		size_t i;
-		for (i = 0; i < namelen; i++) {
-			unsigned char ch = name[i];
-			if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
-			    (ch >= 'A' && ch <= 'Z') || ch == '_')
-				continue;
-			if (ch < 33 || ch > 126)
-				goto error;
-		}
+	} else if (!uci_validate_str_len(name, namelen, false, false)) {
+		goto error;
 	}
 
 	/* if the given index is negative, it specifies the section number from

@@ -842,36 +842,12 @@ done:
 }
 
 
-/*
- * This function returns the filename by returning the string
- * after the last '/' character. By checking for a non-'\0'
- * character afterwards, directories are ignored (glob marks
- * those with a trailing '/'
- * Filename with '.' are ignored and not parsed. Uci doesn't
- * permit config files with '.' in the name and cause parsing
- * problems.
- */
-static inline char *get_filename(char *path)
-{
-	char *p;
-
-	p = strrchr(path, '/');
-	p++;
-	if (!*p)
-		return NULL;
-
-	if (strrchr(p, '.'))
-		return NULL;
-
-	return p;
-}
-
 static char **uci_list_config_files(struct uci_context *ctx)
 {
 	DIR *d;
 	struct dirent *de;
 	char **configs;
-	size_t count = 0, strsz = 0;
+	size_t count = 0, strsz = 0, rem;
 	size_t i = 0;
 	char *buf;
 	struct stat st;
@@ -883,11 +859,11 @@ static char **uci_list_config_files(struct uci_context *ctx)
 
 	while ((de = readdir(d)) != NULL) {
 		const char *name = de->d_name;
-		if (!uci_validate_package(name))
+		if (strchr(name, '.') || !uci_validate_package(name))
 			continue;
 		if (de->d_type == DT_DIR)
 			continue;
-		if (de->d_type == DT_UNKNOWN) {
+		if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
 			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
 			if (len > 0 && (size_t)len < sizeof(pathbuf) &&
 			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
@@ -897,28 +873,38 @@ static char **uci_list_config_files(struct uci_context *ctx)
 		strsz += strlen(name) + 1;
 	}
 
+	if (!count) {
+		closedir(d);
+		UCI_THROW(ctx, UCI_ERR_NOTFOUND);
+	}
+
 	configs = uci_malloc(ctx, sizeof(char *) * (count + 1) + strsz);
 	buf = (char *)&configs[count + 1];
+	rem = strsz;
 
 	rewinddir(d);
 	while ((de = readdir(d)) != NULL && i < count) {
 		const char *name = de->d_name;
 		size_t len;
-		if (!uci_validate_package(name))
+		if (strchr(name, '.') || !uci_validate_package(name))
 			continue;
 		if (de->d_type == DT_DIR)
 			continue;
-		if (de->d_type == DT_UNKNOWN) {
+		if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
 			int plen = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->confdir, name);
 			if (plen > 0 && (size_t)plen < sizeof(pathbuf) &&
 			    stat(pathbuf, &st) == 0 && S_ISDIR(st.st_mode))
 				continue;
 		}
 		len = strlen(name) + 1;
+		if (len > rem)
+			break;
+		rem -= len;
 		configs[i++] = buf;
 		memcpy(buf, name, len);
 		buf += len;
 	}
+	configs[i] = NULL;
 	closedir(d);
 
 	for (size_t k = 1; k < i; k++) {
@@ -962,9 +948,17 @@ static struct uci_package *uci_file_load(struct uci_context *ctx,
 		if (ctx->conf2dir && uci_validate_package(name)) {
 			char pathbuf[256];
 			int len = snprintf(pathbuf, sizeof(pathbuf), "%s/%s", ctx->conf2dir, name);
-			if (len > 0 && (size_t)len < sizeof(pathbuf) && stat(pathbuf, &st) == 0) {
-				conf2 = true;
-				filename = uci_strdup(ctx, pathbuf);
+			if (len > 0 && (size_t)len < sizeof(pathbuf)) {
+				if (stat(pathbuf, &st) == 0) {
+					conf2 = true;
+					filename = uci_strdup(ctx, pathbuf);
+				}
+			} else {
+				filename = uci_config_path(ctx, name, true);
+				if (filename && stat(filename, &st) == 0)
+					conf2 = true;
+				else
+					free(filename);
 			}
 		}
 		if (!conf2)

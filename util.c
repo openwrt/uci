@@ -66,13 +66,15 @@ __private char *uci_strdup(struct uci_context *ctx, const char *str)
  * for names, only alphanum and _ is allowed (shell compatibility)
  * for types, we allow more characters
  */
-__private bool uci_validate_str(const char *str, bool name, bool package)
+__private bool uci_validate_str_len(const char *str, size_t len, bool name, bool package)
 {
-	if (!*str)
+	size_t i;
+
+	if (!len)
 		return false;
 
-	for (; *str; str++) {
-		unsigned char c = *str;
+	for (i = 0; i < len; i++) {
+		unsigned char c = str[i];
 
 		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
 		    (c >= 'a' && c <= 'z') || c == '_')
@@ -85,6 +87,11 @@ __private bool uci_validate_str(const char *str, bool name, bool package)
 			return false;
 	}
 	return true;
+}
+
+__private bool uci_validate_str(const char *str, bool name, bool package)
+{
+	return uci_validate_str_len(str, strlen(str), name, package);
 }
 
 bool uci_validate_text(const char *str)
