@@ -19,7 +19,6 @@
 #ifndef __UCIMAP_H
 #define __UCIMAP_H
 
-#include <stdbool.h>
 #include "uci.h"
 
 #ifndef ARRAY_SIZE

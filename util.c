@@ -17,7 +17,6 @@
  * functions, which throw exceptions upon failure.
  */
 #define _GNU_SOURCE
-#include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <stdbool.h>

@@ -20,9 +20,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <limits.h>
-#include <stdio.h>
 #include <ctype.h>
 #include <errno.h>
 #include "ucimap.h"

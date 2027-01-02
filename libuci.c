@@ -17,13 +17,10 @@
  */
 
 #define _GNU_SOURCE
-#include <sys/types.h>
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <dlfcn.h>
-#include <glob.h>
 #include "uci.h"
 
 static const char *uci_errstr[] = {

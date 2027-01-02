@@ -17,12 +17,10 @@
  */
 
 #define _GNU_SOURCE
-#include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <stdbool.h>
 #include <unistd.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <ctype.h>
 #include <glob.h>

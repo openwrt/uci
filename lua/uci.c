@@ -12,14 +12,10 @@
  * GNU General Public License for more details.
  */
 
-#include <sys/types.h>
-#include <sys/time.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <stdio.h>
-#include <errno.h>
 
 #include <lauxlib.h>
 #include <uci.h>
